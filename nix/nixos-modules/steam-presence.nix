@@ -168,7 +168,7 @@ in {
       };
       url = mkOption {
         type = types.str;
-        default = "https://raw.githubusercontent.com/JustTemmie/steam-presence/main/readmeimages/defaulticon.png";
+        default = "https://raw.githubusercontent.com/itachi1621/steam-presence/main/readmeimages/defaulticon.png";
         description = "The URL of the custom icon.";
       };
 

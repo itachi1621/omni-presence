@@ -34,7 +34,7 @@
 in
   stdenv.mkDerivation {
     pname = "steam-presence";
-    version = "1.12.2";
+    version = "2.0.0";
 
     inherit src;
     nativeBuildInputs = [
@@ -71,7 +71,7 @@ in
     '';
     meta = with lib; {
       description = "A simple script to fetch a Steam user's current game and related info, and display it as a Discord rich presence";
-      homepage = "https://github.com/JustTemmie/steam-presence";
+      homepage = "https://github.com/itachi1621/steam-presence";
       license = licenses.mit;
       maintainers = with maintainers; [];
       mainProgram = "steam-presence";

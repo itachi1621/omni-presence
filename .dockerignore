@@ -1,0 +1,27 @@
+.git
+.gitignore
+.gitattributes
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.log
+
+# Never bake user secrets or local cache into the image
+config.json
+cookies.txt
+steam-cookies.txt
+data/
+games.txt
+icons.txt
+customGameIDs.json
+
+# Docs, Nix, and host service scripts not needed in container
+README.md
+readmeimages/
+nix/
+flake.nix
+flake.lock
+installer.sh
+uninstall.sh
+steam-presence.service

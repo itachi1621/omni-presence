@@ -10,7 +10,7 @@
     "STEAM_STORE_REGION": "us",
 
     "WEB_SCRAPE": false,
-    
+
     "COVER_ART": {
         "STEAM_GRID_DB": {
             "ENABLED": false,
@@ -25,9 +25,16 @@
         "GAMES": [
             "processName1",
             "processName2",
-            "processName3",
-            "so on"
+            "processName3"
         ]
+    },
+
+    "EMULATORS": {
+        "ENABLED": true,
+        "RETROARCH_UDP_ENABLED": true,
+        "RETROARCH_HOST": "127.0.0.1",
+        "RETROARCH_PORT": 55355,
+        "DETECT_STANDALONE_ROMS": true
     },
 
     "GAME_OVERWRITE": {
@@ -38,14 +45,15 @@
 
     "CUSTOM_ICON": {
         "ENABLED": false,
-        "URL": "https://raw.githubusercontent.com/JustTemmie/steam-presence/main/readmeimages/defaulticon.png",
+        "URL": "https://raw.githubusercontent.com/itachi1621/steam-presence/main/readmeimages/defaulticon.png",
         "TEXT": "Steam Presence on Discord"
     },
 
     "BLACKLIST": [
-    	"game1",
-    	"game2",
-    	"game3"
-    ]
-}
+        "game1",
+        "game2",
+        "game3"
+    ],
 
+    "WHITELIST": []
+}

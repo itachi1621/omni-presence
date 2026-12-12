@@ -4,11 +4,14 @@
 
 # Steam Presence
 
-**Fetch your current Steam game, rich presence, reviews, and local apps — and display them as Discord Rich Presence.**
+**Fetch your current Steam game, RetroArch/EmuDeck ROMs, rich presence, reviews, and local apps, and display them as Discord Rich Presence.**
 
 *A maintained & enhanced fork of [JustTemmie/steam-presence](https://github.com/JustTemmie/steam-presence)*
 
 <p>
+  <a href="https://github.com/itachi1621/steam-presence/releases/latest">
+    <img src="https://img.shields.io/github/v/release/itachi1621/steam-presence?style=for-the-badge&logo=github" alt="Latest Release" />
+  </a>
   <a href="https://github.com/itachi1621/steam-presence/commits/main">
     <img src="https://img.shields.io/github/last-commit/itachi1621/steam-presence?style=for-the-badge&logo=github" alt="Last Commit" />
   </a>
@@ -28,7 +31,7 @@
   <a href="#-how-it-works">How It Works</a> •
   <a href="#-quick-start">Quick Start</a> •
   <a href="#-configuration">Configuration</a> •
-  <a href="#-run-on-startup">Auto-Start</a> •
+  <a href="#-run-on-startup--docker">Auto-Start & Docker</a> •
   <a href="#-credits--license">Credits</a>
 </p>
 
@@ -42,33 +45,41 @@ This fork builds on [JustTemmie/steam-presence](https://github.com/JustTemmie/st
 
 | Improvement | Details |
 | :--- | :--- |
-| 🏷️ **Real Game Titles on Fallback Games** | Uses `pypresence 4.6` (`name` & `status_display_type`) so unlisted or niche games display their **actual title** instead of a generic *"a game on steam"*. |
-| ⚡ **Discord API v10 & 12-Hour Local Cache** | Migrated to Discord's `v10` endpoints and caches Discord's detectable games list for 12 hours, matching by **Steam App ID (`third_party_skus`)** first and normalized titles/aliases second. |
-| 🔒 **Single Persistent HTTP/TLS Session** | Reuses a pooled `requests.Session` with automatic retries/backoff and clean recovery from stale connections or TLS errors (while isolating web-scraping cookies). |
+| 🕹️ **RetroArch & EmuDeck Support** | Detects active RetroArch ROMs (live `Playing` / `Paused` status via UDP) and standalone EmuDeck emulators (PCSX2, Dolphin, DuckStation, PPSSPP, Cemu, Ryujinx, melonDS, mGBA, xemu, Flycast, Azahar/Citra, and more) with clean No-Intro title formatting. |
+| 🎨 **Automatic Console Boxart (Libretro Thumbnails)** | Fetches official boxart for emulated games across 26 console libraries with **no API key required**, caching results in `data/icons.txt`. |
+| 🏷️ **Real Game Titles & Clickable Steam Links** | Uses `pypresence >= 4.6.0` (`name`, `status_display_type`, `large_url`, `details_url`) so unlisted or emulated games display their **actual title** and Steam games have clickable artwork linking to the store page. |
+| ⚡ **Discord API v10 & Persisted 12-Hour Cache** | Migrated to Discord's `v10` endpoints and persists Discord's detectable games catalog to `data/discord_cache.json` for 12 hours, matching by **Steam App ID (`third_party_skus`)** first and normalized titles/aliases second. |
+| 🔒 **Single Persistent HTTP/TLS Session & RPC Auto-Reconnect** | Reuses a pooled `requests.Session` with automatic retries/backoff and automatically reconnects to Discord IPC if Discord restarts or the system wakes from sleep. |
 | 📂 **Smarter File Reading** | Tracks modification timestamps (`mtime`) so `config.json` and `data/customGameIDs.json` are only re-read from disk when they actually change. |
 | 🌍 **Localized Steam Store Pricing** | Supports `STEAM_STORE_REGION` (e.g. `us`, `gb`, `eu`, `ca`, `jp`) for the Steam store button, showing live discounts while ignoring `0%` discounts. |
-| 🔄 **Automatic Service Recovery** | Updated `steam-presence.service` and `installer.sh` with `Restart=on-failure` (`RestartSec=10`) so the background daemon recovers automatically after unexpected exits or RPC drops. |
+| 🐳 **Docker & Service Recovery** | Includes `Dockerfile` + `docker-compose.yml` for Linux hosts, plus `Restart=on-failure` (`RestartSec=10`) in `steam-presence.service` and `installer.sh`. |
 
 ---
 
 ## 🎯 Features
 
-- 🎮 **Steam → Discord Rich Presence** — Automatically syncs your active Steam game, elapsed playtime, and cover art to Discord.
-- 💬 **Steam Enhanced Rich Presence** — Pulls in-game status details from Steam (e.g., *"Battling out of Elysium"* in Hades or *"Browsing Menus"* in BTD6).
-- 🖼️ **High-Res Cover Art** — Supports [SteamGridDB](https://www.steamgriddb.com/) icons with local caching (`data/icons.txt`), Discord app icons, and Steam Store fallback artwork.
-- 💻 **Local Applications & Games** — Detects locally running programs/games (like Minecraft or browsers) via process scanning.
-- 🛒 **Store Button & Reviews** — Optionally displays Steam review scores and a clickable Steam Store button with localized pricing.
-- 🎛️ **Live Config Reloading & Filtering** — Edit `config.json` on the fly without restarting, plus full `BLACKLIST`, `WHITELIST`, custom icons, custom Discord App IDs, and game overwrite support.
-- 👥 **Multi-Account Support** — Monitor one or multiple Steam accounts in priority order.
+- 🎮 **Steam -> Discord Rich Presence**: Automatically syncs your active Steam game, elapsed playtime, and cover art to Discord.
+- 🕹️ **RetroArch & EmuDeck Emulators**: Live RetroArch UDP tracking and standalone EmuDeck ROM detection, complete with automatic console boxart via Libretro Thumbnails.
+- 💬 **Steam Enhanced Rich Presence**: Pulls in-game status details from Steam (e.g., *"Battling out of Elysium"* in Hades or *"Browsing Menus"* in BTD6).
+- 🖼️ **High-Res Cover Art**: Supports [SteamGridDB](https://www.steamgriddb.com/) icons, Libretro Thumbnails boxart, Discord app icons, and Steam Store fallback artwork, all cached locally in `data/icons.txt`.
+- 💻 **Local Applications & Games**: Detects locally running programs/games (like Minecraft or browsers) via process scanning.
+- 🛒 **Store Button & Reviews**: Optionally displays Steam review scores and a clickable Steam Store button with localized pricing.
+- 🎛️ **Live Config Reloading & Filtering**: Edit `config.json` on the fly without restarting, plus full `BLACKLIST`, `WHITELIST`, custom icons, custom Discord App IDs, and game overwrite support.
+- 👥 **Multi-Account Support**: Monitor one or multiple Steam accounts in priority order.
 
 ---
 
 ## 📸 Showcase
 
-| Steam Game Detection | Store Art Fallback | Local App Detection |
-| :---: | :---: | :---: |
-| ![Playing BTD6 with Steam Presence](readmeimages/example1.png) | ![Playing Snake vs Snake with Steam Presence](readmeimages/example2.png) | ![Playing a local app](readmeimages/example3.png) |
-| Playing *Bloons TD 6* with matched Discord game & cover art. | Niche titles fall back to Steam store art (and override the fallback title with `pypresence 4.6+`). | Tracking a locally running application outside of Steam. |
+| Steam Game Detection | RetroArch & Emulators |
+| :---: | :---: |
+| ![Playing BTD6 with Steam Presence](readmeimages/example1.png) | ![Playing GBA on RetroArch with Steam Presence](readmeimages/example4.png) |
+| Playing *Bloons TD 6* with matched Discord game & cover art. | Live RetroArch detection with automatic console boxart from Libretro Thumbnails. |
+
+| Store Art Fallback | Local App Detection |
+| :---: | :---: |
+| ![Playing Snake vs Snake with Steam Presence](readmeimages/example2.png) | ![Playing a local app](readmeimages/example3.png) |
+| Niche titles fall back to Steam store art (and override the fallback title with `pypresence 4.6+`). | Tracking a locally running application outside of Steam. |
 
 <div align="center">
 
@@ -84,7 +95,7 @@ This fork builds on [JustTemmie/steam-presence](https://github.com/JustTemmie/st
 
 Discord's built-in game detection often struggles on **Linux** (games running through Proton/Wine frequently appear as generic wrappers like `pr-wrap`), and keeping Discord running constantly on a **Steam Deck** drains battery life.
 
-**Steam Presence** solves this by querying the Steam Web API and pushing your status to a local Discord client—either on your gaming PC/Deck or on another always-on machine (desktop, Mac, or home server) where Discord is open.
+**Steam Presence** solves this by querying the Steam Web API and pushing your status to a local Discord client, either on your gaming PC/Deck or on another always-on machine (desktop, Mac, or home server) where Discord is open.
 
 ```mermaid
 flowchart LR
@@ -149,17 +160,16 @@ python3 main.py
 When everything is configured properly, you will see `everything is ready!` in the console.
 
 > [!TIP]
-> Want it to start automatically on boot? Jump to [Run on Startup](#-run-on-startup) for the Linux/macOS installer, `systemd` service, `cron`, or NixOS flake instructions.
+> Want it to start automatically on boot or run in a container? Jump to [Run on Startup & Docker](#-run-on-startup--docker) for Docker Compose, the Linux/macOS installer, `systemd` service, `cron`, or NixOS flake instructions.
 
 ---
 
 ## ⚙️ Configuration
 
-On first run, `steam-presence` automatically creates a `data/` directory for cache and mapping files (`data/icons.txt`, `data/games.txt`, `data/customGameIDs.json`, and `data/meta.json`). Any changes made to `config.json` are picked up automatically—no restart required.
+`steam-presence` watches `config.json` for changes and reloads automatically with no restart required. You only need to include keys you want to change from the defaults.
 
-### Full `config.json` Reference
-
-You only need to include keys you want to override from the defaults:
+<details>
+<summary><strong>View full <code>config.json</code> with all defaults</strong></summary>
 
 ```json
 {
@@ -192,6 +202,14 @@ You only need to include keys you want to override from the defaults:
         ]
     },
 
+    "EMULATORS": {
+        "ENABLED": true,
+        "RETROARCH_UDP_ENABLED": true,
+        "RETROARCH_HOST": "127.0.0.1",
+        "RETROARCH_PORT": 55355,
+        "DETECT_STANDALONE_ROMS": true
+    },
+
     "GAME_OVERWRITE": {
         "ENABLED": false,
         "NAME": "Breath of the Wild, now on Steam!",
@@ -213,136 +231,75 @@ You only need to include keys you want to override from the defaults:
 }
 ```
 
+</details>
+
 ### Quick Options Overview
 
-| Option | Default | Description |
-| :--- | :--- | :--- |
-| [`STEAM_API_KEY`](#steam-web-api-key) | *Required* | Your Steam Web API key. |
-| [`USER_IDS`](#steam-user-ids) | *Required* | Single SteamID64, comma-separated string, or JSON array of IDs. |
-| [`DISCORD_APPLICATION_ID`](#discord-application-id) | `"869994714093465680"` | Fallback Discord App ID when a game isn't in Discord's catalog. |
-| [`FETCH_STEAM_RICH_PRESENCE`](#fetch-steam-rich-presence) | `true` | Fetch Steam's in-game enhanced rich presence text. |
-| [`FETCH_STEAM_REVIEWS`](#fetch-steam-reviews) | `false` | Display the game's Steam review rating & percentage. |
-| [`ADD_STEAM_STORE_BUTTON`](#steam-store-button--region) | `false` | Add a clickable Steam Store button with live price & discount. |
-| [`STEAM_STORE_REGION`](#steam-store-button--region) | `"us"` | Two-letter country/region code for store currency (e.g. `us`, `gb`, `eu`, `ca`). |
-| [`WEB_SCRAPE`](#non-steam-games-web-scraping) | `false` | Detect non-Steam games launched via Steam using `cookies.txt`. |
-| [`COVER_ART`](#cover-art) | SGDB `false`, Store `true` | Configure SteamGridDB artwork and Steam Store header fallback. |
-| [`LOCAL_GAMES`](#local-games) | `false` | Track local non-Steam processes (e.g. Minecraft, browsers). |
-| [`GAME_OVERWRITE`](#game-overwrite) | `false` | Manually force a custom game title & elapsed time. |
-| [`CUSTOM_ICON`](#custom-icon) | `false` | Show a small custom badge icon in the bottom-right corner. |
-| [`BLACKLIST` / `WHITELIST`](#blacklist--whitelist) | `[]` | Hide specific games or allow only specific games. |
+| Category | Option | Default | Description |
+| :--- | :--- | :--- | :--- |
+| **Required** | [`STEAM_API_KEY`](#steam-web-api-key) | *Required* | Your Steam Web API key. |
+| **Required** | [`USER_IDS`](#steam-user-ids) | *Required* | Single SteamID64, comma-separated string, or JSON array of IDs. |
+| **Steam & Art** | [`FETCH_STEAM_RICH_PRESENCE`](#steam-rich-presence-reviews--store-button) | `true` | Fetch Steam's in-game enhanced rich presence text. |
+| **Steam & Art** | [`FETCH_STEAM_REVIEWS`](#steam-rich-presence-reviews--store-button) | `false` | Display the game's Steam review rating & percentage. |
+| **Steam & Art** | [`ADD_STEAM_STORE_BUTTON`](#steam-rich-presence-reviews--store-button) / [`STEAM_STORE_REGION`](#steam-rich-presence-reviews--store-button) | `false` / `"us"` | Add a clickable Steam Store button with localized price & discount. |
+| **Steam & Art** | [`COVER_ART`](#cover-art) | SGDB `false`, Store `true` | Configure SteamGridDB artwork and Steam Store header fallback (Libretro boxart is automatic for emulators). |
+| **Steam & Art** | [`CUSTOM_ICON`](#custom-icon) | `false` | Show a small custom badge icon in the bottom-right corner. |
+| **Emulators & Local** | [`EMULATORS`](#retroarch--emudeck) | `true` | Detect RetroArch (UDP) and standalone EmuDeck emulators with automatic console boxart. |
+| **Emulators & Local** | [`LOCAL_GAMES`](#local-games) | `false` | Track local non-Steam processes (e.g. Minecraft, browsers). |
+| **Emulators & Local** | [`WEB_SCRAPE`](#non-steam-games-web-scraping) | `false` | Detect non-Steam games launched via Steam using `cookies.txt`. |
+| **Filtering & Overrides** | [`BLACKLIST` / `WHITELIST`](#blacklist--whitelist) | `[]` | Hide specific games or allow only specific games. |
+| **Filtering & Overrides** | [`GAME_OVERWRITE`](#game-overwrite) | `false` | Manually force a custom game title & elapsed time. |
+| **Filtering & Overrides** | [`DISCORD_APPLICATION_ID`](#discord-application-id--custom-game-ids) | `"869994714093465680"` | Fallback Discord App ID (plus manual overrides in `data/customGameIDs.json`). |
 
 ---
 
-### Steam Web API Key
+### 1. Required Settings
+
+#### Steam Web API Key
 
 1. Log in and register a key at [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey).
-2. The **Domain Name** field does not matter—anything like `127.0.0.1` or `github.com` works fine.
+2. The **Domain Name** field does not matter: anything like `127.0.0.1` or `github.com` works fine.
 3. Paste the generated key into `STEAM_API_KEY`.
 
-### Steam User IDs
+#### Steam User IDs
 
 `USER_IDS` expects your **17-digit SteamID64** (not your vanity URL or display name).
 
-The quickest way to look it up is via [SteamDB Calculator](https://steamdb.info/calculator/)—paste your profile URL and copy the ID from the resulting page URL:
+The quickest way to look it up is via [SteamDB Calculator](https://steamdb.info/calculator/): paste your profile URL and copy the ID from the resulting page URL:
 
 ![Finding your SteamID64 with SteamDB](readmeimages/steamDB.png)
 
 > [!TIP]
 > You can track **multiple Steam accounts** using either a comma-separated string (`"id1,id2"`) or a JSON array (`["id1", "id2"]`). Accounts are checked in order.
 
-### Discord Application ID
+---
 
-Used as the fallback application when a game cannot be matched in Discord's detectable games catalog. With `pypresence 4.6`, this fork automatically overrides the displayed name with the actual game title, though you can still customize the fallback app:
+### 2. Steam Display & Artwork
 
-- Use the built-in default `"869994714093465680"`, **or**
-- Create your own app at the [Discord Developer Portal](https://discord.com/developers/applications/) (only the application name needs to be set) and copy its Application ID.
+#### Steam Rich Presence, Reviews & Store Button
 
-### Cover Art
+- **`FETCH_STEAM_RICH_PRESENCE`** (default `true`): Pulls Steam's enhanced rich presence text (e.g. current level, menu, or match status) from your Steam miniprofile for games that support it.
+- **`FETCH_STEAM_REVIEWS`** (default `false`): Displays the game's Steam review summary (e.g. `Overwhelmingly Positive - 97.45%`).
+- **`ADD_STEAM_STORE_BUTTON`** (default `false`): Adds a button linking to the game's Steam Store page with its live price (or `Free`) and active discount percentage.
+- **`STEAM_STORE_REGION`** (default `"us"`): Any 2-letter Steam store country code (e.g. `"gb"`, `"ca"`, `"de"`, `"jp"`, `"au"`) to localize currency and pricing.
+
+#### Cover Art
 
 Cover art is resolved in this order:
 1. Local cache (`data/icons.txt`)
 2. **SteamGridDB** (if enabled)
-3. **Discord** official game icon (when a Discord App ID was matched)
-4. **Steam Store** header image fallback (if enabled)
+3. **Libretro Thumbnails** (automatic for emulated games across 26 console libraries, no API key needed)
+4. **Discord** official game icon (when a Discord App ID was matched)
+5. **Steam Store** header image fallback (if `USE_STEAM_STORE_FALLBACK` is `true`)
 
-#### SteamGridDB (SGDB)
+- **SteamGridDB (optional):** Generate an API key at [steamgriddb.com/profile/preferences/api](https://www.steamgriddb.com/profile/preferences/api), set `COVER_ART.STEAM_GRID_DB.ENABLED` to `true`, and paste your key into `STEAM_GRID_API_KEY`.
+- **Customizing cached icons (`data/icons.txt`):** Any fetched SteamGridDB or Libretro icon is saved to `data/icons.txt`. Override any game manually using `game name=image_url||optional hover text`:
+  ```text
+  hades=https://cdn2.steamgriddb.com/file/sgdb-cdn/icon/fe50ae64d08d4f8245aaabc55d1baf79/32/80x80.png||Art by DIGGRID on SteamGrid DB
+  deep rock galactic=https://cdn2.steamgriddb.com/file/sgdb-cdn/icon/fb508ef074ee78a0e58c68be06d8a2eb/32/256x256.png||Art by darklinkpower on SteamGrid DB
+  ```
 
-1. Generate an API key at [steamgriddb.com/profile/preferences/api](https://www.steamgriddb.com/profile/preferences/api).
-2. Set `COVER_ART.STEAM_GRID_DB.ENABLED` to `true` and paste your key into `STEAM_GRID_API_KEY`.
-
-#### Customizing Cached Icons (`data/icons.txt`)
-
-Fetched SteamGridDB icons are cached in `data/icons.txt`. You can override any game's image or hover text manually using `game name=image_url||optional hover text`:
-
-```text
-hades=https://cdn2.steamgriddb.com/file/sgdb-cdn/icon/fe50ae64d08d4f8245aaabc55d1baf79/32/80x80.png||Art by DIGGRID on SteamGrid DB
-deep rock galactic=https://cdn2.steamgriddb.com/file/sgdb-cdn/icon/fb508ef074ee78a0e58c68be06d8a2eb/32/256x256.png||Art by darklinkpower on SteamGrid DB
-```
-
-#### Steam Store Fallback
-
-When `USE_STEAM_STORE_FALLBACK` is `true`, the script uses the game's Steam Store header image whenever no icon was found via SteamGridDB or Discord.
-
-### Local Games
-
-Scan for locally running games or applications outside of Steam by setting `LOCAL_GAMES.ENABLED` to `true`.
-
-- **`LOCAL_DISCORD_APPLICATION_ID`**: Fallback Discord App ID for local apps (default `"1062648118375616594"`, or create your own at the [Discord Developer Portal](https://discord.com/developers/applications/)).
-- **`GAMES`**: Case-insensitive process names to watch for:
-  - **Linux / macOS**: `["minesweeper", "firefox-bin"]`
-  - **Windows**: `["osu!.exe", "firefox.exe"]`
-- Run `python3 runningApps.py` to print all currently running process names on your system.
-
-#### Custom Display Names (`data/games.txt`)
-
-Map raw process names to clean display names in `data/games.txt`:
-
-```text
-firefox-bin=Firefox Web Browser
-steam=Steam Store
-```
-
-### Fetch Steam Rich Presence
-
-Enabled by default (`"FETCH_STEAM_RICH_PRESENCE": true`). Pulls Steam's "enhanced rich presence" text (e.g., current level, menu, or match status) from your Steam miniprofile for games that support it.
-
-### Fetch Steam Reviews
-
-Set `"FETCH_STEAM_REVIEWS": true` to display the game's Steam review summary (e.g., `Overwhelmingly Positive - 97.45%`) in your Discord presence.
-
-### Steam Store Button & Region
-
-Set `"ADD_STEAM_STORE_BUTTON": true` to attach a button linking directly to the game's Steam Store page, including its price (or `Free`) and active discount percentage.
-
-Set `"STEAM_STORE_REGION"` to any 2-letter Steam store country code (default `"us"`, e.g. `"gb"`, `"ca"`, `"de"`, `"jp"`, `"au"`) to localize the displayed currency and price.
-
-### Non-Steam Games (Web Scraping)
-
-> [!WARNING]
-> Steam's Web API does not expose non-Steam games. Enabling `WEB_SCRAPE` works around this by scraping your Steam profile page using exported session cookies, which typically expire after **~1 week** and must be refreshed periodically.
-
-1. Install the [cookies.txt Firefox add-on](https://addons.mozilla.org/en-US/firefox/addon/cookies-txt/).
-2. Visit your Steam profile while logged in, export the cookies as `cookies.txt`, and place it in the same directory as `main.py`.
-3. Set `"WEB_SCRAPE": true` in `config.json`.
-
-> [!NOTE]
-> If you monitor multiple Steam accounts, web scraping can detect non-Steam games for any listed user who is friends with the cookie's account.
-
-### Game Overwrite
-
-Force a specific game name to appear on your Discord profile even when nothing is running:
-
-```json
-"GAME_OVERWRITE": {
-    "ENABLED": true,
-    "NAME": "Hollow Knight: Silksong",
-    "SECONDS_SINCE_START": 0
-}
-```
-
-- `SECONDS_SINCE_START`: Offset elapsed time in seconds (e.g. `7200` to show 2 hours played; capped at 24 hours by Discord).
-
-### Custom Icon
+#### Custom Icon
 
 Adds a small badge image to the bottom-right corner of the Rich Presence cover art:
 
@@ -354,23 +311,56 @@ Adds a small badge image to the bottom-right corner of the Rich Presence cover a
 }
 ```
 
-### Custom Game IDs (`data/customGameIDs.json`)
+---
 
-Manually map any game (Steam or local) to a specific Discord Application ID by editing `data/customGameIDs.json` (checked first before Discord's catalog, and automatically reloaded on save):
+### 3. Emulators & Local Apps
 
-```json
-{
-    "Firefox": 1065236154477203456,
-    "Godot Engine": 1065241036932268073,
-    "Beaver Clicker": 1065249144853254245
-}
-```
+#### RetroArch & EmuDeck
 
-Create applications for any custom titles in the [Discord Developer Portal](https://discord.com/developers/applications/)—only the application name is required.
+Emulator detection is **enabled by default** (`"EMULATORS": { "ENABLED": true }`) and runs whenever no Steam game is active (or when Steam reports RetroArch / ES-DE).
 
-![Discord Developer Portal Application ID](https://user-images.githubusercontent.com/47639983/213175355-a082bfc3-3083-4e76-9747-d2cda4f18790.png)
+- **RetroArch (live UDP detection):** Enable RetroArch's Network Command Interface once so ROM switches and `Playing` / `Paused` states are detected live:
+  1. In RetroArch, go to **Settings -> Network -> Network Commands** and toggle it **ON** (or set `network_cmd_enable = "true"` in `retroarch.cfg`).
+  2. Save your configuration (**Main Menu -> Configuration File -> Save Current Configuration**) and restart RetroArch.
+  3. Optional test while RetroArch is running:
+     ```sh
+     echo -n "GET_STATUS" | nc -u -w1 127.0.0.1 55355
+     ```
+- **Standalone EmuDeck emulators:** Games launched via **ES-DE** or **Steam ROM Manager** are detected automatically for `PCSX2`, `Dolphin` (GameCube/Wii), `PrimeHack`, `DuckStation`, `PPSSPP`, `RPCS3` (disc/EBOOT), `Cemu`, `Azahar`, `Citra`, `Lime3DS`, `Ryujinx`, `Ryubing`, `Eden`, `Citron`, `Suyu`, `Yuzu`, `melonDS`, `mGBA`, `RMG`, `xemu`, `Xenia`, `Flycast`, `Vita3K`, `shadPS4`, and `ScummVM`.
+- **Artwork & caveats:**
+  - Console boxart is fetched automatically from `libretro-thumbnails` (no API key needed) and cached in `data/icons.txt`. For Switch games or custom artwork, enable SteamGridDB under [Cover Art](#cover-art).
+  - Process scanning (`DETECT_STANDALONE_ROMS`) requires `steam-presence` to run on the same device as the emulators.
+  - Opening a standalone emulator's GUI directly to pick a game, or launching installed PS3 PKGs / Vita3K games by Title ID without a ROM path, cannot be detected via `cmdline`.
 
-### Blacklist & Whitelist
+#### Local Games
+
+Scan for locally running games or applications outside of Steam by setting `LOCAL_GAMES.ENABLED` to `true`:
+
+- **`LOCAL_DISCORD_APPLICATION_ID`**: Fallback Discord App ID for local apps (default `"1062648118375616594"`, or create your own at the [Discord Developer Portal](https://discord.com/developers/applications/)).
+- **`GAMES`**: Case-insensitive process names to watch for (`["minesweeper", "firefox-bin"]` on Linux/macOS, `["osu!.exe", "firefox.exe"]` on Windows). Run `python3 runningApps.py` to list currently running process names.
+- **Display names (`data/games.txt`):** Map raw process names to clean display names:
+  ```text
+  firefox-bin=Firefox Web Browser
+  steam=Steam Store
+  ```
+
+#### Non-Steam Games (Web Scraping)
+
+> [!WARNING]
+> Steam's Web API does not expose non-Steam games. Enabling `WEB_SCRAPE` works around this by scraping your Steam profile page using exported session cookies, which typically expire after **~1 week** and must be refreshed periodically.
+
+1. Install the [cookies.txt Firefox add-on](https://addons.mozilla.org/en-US/firefox/addon/cookies-txt/).
+2. Visit your Steam profile while logged in, export the cookies as `cookies.txt`, and place it in the same directory as `main.py`.
+3. Set `"WEB_SCRAPE": true` in `config.json`.
+
+> [!NOTE]
+> If you monitor multiple Steam accounts, web scraping can detect non-Steam games for any listed user who is friends with the cookie's account.
+
+---
+
+### 4. Filtering & Overrides
+
+#### Blacklist & Whitelist
 
 Both lists are **case-insensitive** and match the full game name:
 
@@ -385,9 +375,78 @@ Both lists are **case-insensitive** and match the full game name:
 "WHITELIST": []
 ```
 
+#### Game Overwrite
+
+Force a specific game name to appear on your Discord profile even when nothing is running:
+
+```json
+"GAME_OVERWRITE": {
+    "ENABLED": true,
+    "NAME": "Hollow Knight: Silksong",
+    "SECONDS_SINCE_START": 0
+}
+```
+
+- `SECONDS_SINCE_START`: Offset elapsed time in seconds (e.g. `7200` to show 2 hours played; capped at 24 hours by Discord).
+
+#### Discord Application ID & Custom Game IDs
+
+- **`DISCORD_APPLICATION_ID`**: Fallback Discord app when a game isn't in Discord's catalog (default `"869994714093465680"`). With `pypresence >= 4.6.0`, this fork automatically overrides the displayed name with the actual game title, though you can still create your own fallback app at the [Discord Developer Portal](https://discord.com/developers/applications/).
+- **`data/customGameIDs.json`**: Manually map any Steam or local game to a specific Discord Application ID (checked before Discord's catalog and automatically reloaded on save):
+
+```json
+{
+    "Firefox": 1065236154477203456,
+    "Godot Engine": 1065241036932268073,
+    "Beaver Clicker": 1065249144853254245
+}
+```
+
+<details>
+<summary>Where to find the Application ID in Discord's Developer Portal</summary>
+
+![Discord Developer Portal Application ID](https://user-images.githubusercontent.com/47639983/213175355-a082bfc3-3083-4e76-9747-d2cda4f18790.png)
+
+</details>
+
 ---
 
-## 🔄 Run on Startup
+### 5. Data & Cache Files (`data/`)
+
+On first run, `steam-presence` manages runtime caches and custom mappings inside `data/`:
+
+| File | Purpose |
+| :--- | :--- |
+| `data/icons.txt` | Cached SteamGridDB & Libretro boxart URLs (editable for manual icon overrides). |
+| `data/games.txt` | Process name -> display name mappings for `LOCAL_GAMES`. |
+| `data/customGameIDs.json` | Manual game name -> Discord Application ID overrides (auto-reloaded on save). |
+| `data/discord_cache.json` | 12-hour local cache of Discord's detectable games list & Steam SKU links. |
+| `data/meta.json` | Internal folder structure version metadata. |
+
+---
+
+## 🔄 Run on Startup & Docker
+
+### Docker (Linux)
+
+A `Dockerfile` and `docker-compose.yml` are included so you can run `steam-presence` in a container while talking to your host's Discord desktop client (native, Flatpak, or Snap).
+
+1. Create your `config.json` in the repository directory.
+2. Start the container using your host user's `UID` and `GID` (so it has permission to access Discord's IPC socket and write to `./data`):
+   ```sh
+   UID=$(id -u) GID=$(id -g) docker compose up -d --build
+   ```
+3. Check logs:
+   ```sh
+   docker compose logs -f
+   ```
+4. Stop and remove the container:
+   ```sh
+   docker compose down
+   ```
+
+> [!NOTE]
+> `docker-compose.yml` uses `network_mode: host` (so RetroArch's UDP port `127.0.0.1:55355` is reachable) and `pid: host` (so `LOCAL_GAMES` and standalone EmuDeck emulators can be detected). If you only track Steam games, you can remove `pid: host` from `docker-compose.yml`. If you enable `WEB_SCRAPE`, uncomment the `./cookies.txt` volume mount in `docker-compose.yml`.
 
 ### Automatic Installer (Linux & macOS)
 

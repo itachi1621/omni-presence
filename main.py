@@ -6,17 +6,226 @@ from datetime import datetime
 
 # for loading the config file
 import json
-from os.path import exists, dirname, abspath, getmtime
+from os.path import exists, dirname, abspath, getmtime, basename, splitext
+from urllib.parse import quote
 
-# for restarting the script on a failed run and capability checks
+# for system checks, regex ROM cleanup, and RetroArch UDP queries
 import sys
 import os
+import re
+import socket
 import inspect
 
 BASE_DIR = dirname(abspath(__file__))
-DISCORD_CACHE_TTL = 12 * 60 * 60  # 12 hours in seconds
-DISCORD_CACHE_RETRY_DELAY = 10 * 60  # retry failed refresh after 10 minutes
+DISCORD_CACHE_FILE = f"{BASE_DIR}/data/discord_cache.json"
+DISCORD_CACHE_TTL = 12 * 60 * 60       # 12 hours in seconds
+DISCORD_CACHE_RETRY_DELAY = 10 * 60    # retry failed refresh after 10 minutes
 IGNORED_CHARS = "®©™℠"
+
+EMULATOR_LAUNCHER_TITLES = {
+    "retroarch",
+    "es-de",
+    "emulationstation-de",
+    "emulationstation desktop edition",
+}
+
+ROM_EXTENSIONS = {
+    ".iso", ".chd", ".rvz", ".gcz", ".wbfs", ".cso", ".pbp", ".bin", ".cue",
+    ".gcm", ".nsp", ".xci", ".nca", ".3ds", ".cia", ".cci", ".nds", ".gba",
+    ".gbc", ".gb", ".nes", ".sfc", ".smc", ".z64", ".n64", ".v64", ".md",
+    ".gen", ".sms", ".gg", ".pce", ".wua", ".wud", ".wux", ".rpx", ".zip",
+    ".7z", ".m3u", ".elf", ".sfo", ".cdi", ".gdi", ".dol", ".xex",
+}
+
+GENERIC_ROM_DIRS = {
+    "usrdir", "ps3_game", "sce_sys", "content", "code", "roms", "games",
+    "ps3", "vita", "wiiu", "switch", "emulation",
+}
+
+EMULATOR_DISPLAY_NAMES = {
+    "retroarch": "RetroArch",
+    "pcsx2": "PCSX2",
+    "pcsx2-qt": "PCSX2",
+    "dolphin-emu": "Dolphin",
+    "dolphin-emu-nogui": "Dolphin",
+    "primehack": "PrimeHack",
+    "duckstation": "DuckStation",
+    "duckstation-qt": "DuckStation",
+    "ppsspp": "PPSSPP",
+    "ppssppsdl": "PPSSPP",
+    "ppssppqt": "PPSSPP",
+    "rpcs3": "RPCS3",
+    "cemu": "Cemu",
+    "azahar": "Azahar",
+    "azahar-qt": "Azahar",
+    "citra": "Citra",
+    "citra-qt": "Citra",
+    "lime3ds": "Lime3DS",
+    "ryujinx": "Ryujinx",
+    "ryubing": "Ryubing",
+    "eden": "Eden",
+    "citron": "Citron",
+    "suyu": "Suyu",
+    "yuzu": "Yuzu",
+    "melonds": "melonDS",
+    "mgba": "mGBA",
+    "mgba-qt": "mGBA",
+    "rmg": "RMG",
+    "xemu": "xemu",
+    "xenia": "Xenia",
+    "xenia_canary": "Xenia Canary",
+    "flycast": "Flycast",
+    "vita3k": "Vita3K",
+    "shadps4": "shadPS4",
+    "scummvm": "ScummVM",
+}
+
+LIBRETRO_SYSTEM_REPOS = {
+    # RetroArch system IDs & EmuDeck ROM folder names -> libretro-thumbnails GitHub repo
+    "nes": "Nintendo_-_Nintendo_Entertainment_System",
+    "nintendo_nes": "Nintendo_-_Nintendo_Entertainment_System",
+    "famicom": "Nintendo_-_Nintendo_Entertainment_System",
+    "snes": "Nintendo_-_Super_Nintendo_Entertainment_System",
+    "nintendo_snes": "Nintendo_-_Super_Nintendo_Entertainment_System",
+    "super_nes": "Nintendo_-_Super_Nintendo_Entertainment_System",
+    "sfc": "Nintendo_-_Super_Nintendo_Entertainment_System",
+    "n64": "Nintendo_-_Nintendo_64",
+    "nintendo_64": "Nintendo_-_Nintendo_64",
+    "nintendo_n64": "Nintendo_-_Nintendo_64",
+    "rmg": "Nintendo_-_Nintendo_64",
+    "gc": "Nintendo_-_GameCube",
+    "gamecube": "Nintendo_-_GameCube",
+    "nintendo_gamecube": "Nintendo_-_GameCube",
+    "wii": "Nintendo_-_Wii",
+    "nintendo_wii": "Nintendo_-_Wii",
+    "wiiu": "Nintendo_-_Wii_U",
+    "nintendo_wii_u": "Nintendo_-_Wii_U",
+    "cemu": "Nintendo_-_Wii_U",
+    "gb": "Nintendo_-_Game_Boy",
+    "game_boy": "Nintendo_-_Game_Boy",
+    "nintendo_game_boy": "Nintendo_-_Game_Boy",
+    "gbc": "Nintendo_-_Game_Boy_Color",
+    "game_boy_color": "Nintendo_-_Game_Boy_Color",
+    "nintendo_game_boy_color": "Nintendo_-_Game_Boy_Color",
+    "gba": "Nintendo_-_Game_Boy_Advance",
+    "game_boy_advance": "Nintendo_-_Game_Boy_Advance",
+    "nintendo_game_boy_advance": "Nintendo_-_Game_Boy_Advance",
+    "mgba": "Nintendo_-_Game_Boy_Advance",
+    "mgba-qt": "Nintendo_-_Game_Boy_Advance",
+    "nds": "Nintendo_-_Nintendo_DS",
+    "nintendo_ds": "Nintendo_-_Nintendo_DS",
+    "melonds": "Nintendo_-_Nintendo_DS",
+    "3ds": "Nintendo_-_Nintendo_3DS",
+    "n3ds": "Nintendo_-_Nintendo_3DS",
+    "nintendo_3ds": "Nintendo_-_Nintendo_3DS",
+    "azahar": "Nintendo_-_Nintendo_3DS",
+    "azahar-qt": "Nintendo_-_Nintendo_3DS",
+    "citra": "Nintendo_-_Nintendo_3DS",
+    "citra-qt": "Nintendo_-_Nintendo_3DS",
+    "lime3ds": "Nintendo_-_Nintendo_3DS",
+    "psx": "Sony_-_PlayStation",
+    "ps1": "Sony_-_PlayStation",
+    "playstation": "Sony_-_PlayStation",
+    "sony_playstation": "Sony_-_PlayStation",
+    "duckstation": "Sony_-_PlayStation",
+    "duckstation-qt": "Sony_-_PlayStation",
+    "ps2": "Sony_-_PlayStation_2",
+    "playstation_2": "Sony_-_PlayStation_2",
+    "sony_playstation_2": "Sony_-_PlayStation_2",
+    "pcsx2": "Sony_-_PlayStation_2",
+    "pcsx2-qt": "Sony_-_PlayStation_2",
+    "ps3": "Sony_-_PlayStation_3",
+    "playstation_3": "Sony_-_PlayStation_3",
+    "sony_playstation_3": "Sony_-_PlayStation_3",
+    "rpcs3": "Sony_-_PlayStation_3",
+    "psp": "Sony_-_PlayStation_Portable",
+    "playstation_portable": "Sony_-_PlayStation_Portable",
+    "sony_playstation_portable": "Sony_-_PlayStation_Portable",
+    "ppsspp": "Sony_-_PlayStation_Portable",
+    "ppssppsdl": "Sony_-_PlayStation_Portable",
+    "ppssppqt": "Sony_-_PlayStation_Portable",
+    "vita": "Sony_-_PlayStation_Vita",
+    "psvita": "Sony_-_PlayStation_Vita",
+    "playstation_vita": "Sony_-_PlayStation_Vita",
+    "sony_playstation_vita": "Sony_-_PlayStation_Vita",
+    "vita3k": "Sony_-_PlayStation_Vita",
+    "sms": "Sega_-_Master_System_-_Mark_III",
+    "mastersystem": "Sega_-_Master_System_-_Mark_III",
+    "master_system": "Sega_-_Master_System_-_Mark_III",
+    "sega_master_system": "Sega_-_Master_System_-_Mark_III",
+    "genesis": "Sega_-_Mega_Drive_-_Genesis",
+    "megadrive": "Sega_-_Mega_Drive_-_Genesis",
+    "mega_drive": "Sega_-_Mega_Drive_-_Genesis",
+    "sega_mega_drive": "Sega_-_Mega_Drive_-_Genesis",
+    "sega_genesis": "Sega_-_Mega_Drive_-_Genesis",
+    "gamegear": "Sega_-_Game_Gear",
+    "game_gear": "Sega_-_Game_Gear",
+    "sega_game_gear": "Sega_-_Game_Gear",
+    "saturn": "Sega_-_Saturn",
+    "sega_saturn": "Sega_-_Saturn",
+    "dreamcast": "Sega_-_Dreamcast",
+    "sega_dreamcast": "Sega_-_Dreamcast",
+    "flycast": "Sega_-_Dreamcast",
+    "xbox": "Microsoft_-_Xbox",
+    "microsoft_xbox": "Microsoft_-_Xbox",
+    "xemu": "Microsoft_-_Xbox",
+    "xbox360": "Microsoft_-_Xbox_360",
+    "microsoft_xbox_360": "Microsoft_-_Xbox_360",
+    "xenia": "Microsoft_-_Xbox_360",
+    "xenia_canary": "Microsoft_-_Xbox_360",
+    "pcengine": "NEC_-_PC_Engine_-_TurboGrafx_16",
+    "tg16": "NEC_-_PC_Engine_-_TurboGrafx_16",
+    "pc_engine": "NEC_-_PC_Engine_-_TurboGrafx_16",
+    "fbneo": "FBNeo_-_Arcade_Games",
+    "arcade": "FBNeo_-_Arcade_Games",
+    "mame": "MAME",
+}
+
+SYSTEM_DISPLAY_LABELS = {
+    "nes": "NES",
+    "nintendo_nes": "NES",
+    "snes": "SNES",
+    "nintendo_snes": "SNES",
+    "super_nes": "SNES",
+    "n64": "N64",
+    "nintendo_64": "N64",
+    "nintendo_n64": "N64",
+    "gamecube": "GameCube",
+    "nintendo_gamecube": "GameCube",
+    "wii": "Wii",
+    "nintendo_wii": "Wii",
+    "wii_u": "Wii U",
+    "nintendo_wii_u": "Wii U",
+    "game_boy": "GB",
+    "nintendo_game_boy": "GB",
+    "game_boy_color": "GBC",
+    "nintendo_game_boy_color": "GBC",
+    "game_boy_advance": "GBA",
+    "nintendo_game_boy_advance": "GBA",
+    "nintendo_ds": "DS",
+    "nintendo_3ds": "3DS",
+    "playstation": "PS1",
+    "sony_playstation": "PS1",
+    "playstation_2": "PS2",
+    "sony_playstation_2": "PS2",
+    "playstation_3": "PS3",
+    "sony_playstation_3": "PS3",
+    "playstation_portable": "PSP",
+    "sony_playstation_portable": "PSP",
+    "playstation_vita": "PS Vita",
+    "sony_playstation_vita": "PS Vita",
+    "master_system": "Master System",
+    "sega_master_system": "Master System",
+    "mega_drive": "Genesis",
+    "sega_mega_drive": "Genesis",
+    "sega_genesis": "Genesis",
+    "game_gear": "Game Gear",
+    "sega_game_gear": "Game Gear",
+    "saturn": "Saturn",
+    "sega_saturn": "Saturn",
+    "dreamcast": "Dreamcast",
+    "sega_dreamcast": "Dreamcast",
+}
 
 StatusDisplayType = None
 
@@ -70,11 +279,14 @@ except ImportError:
         sys.exit(1)
 
 
-# Detect pypresence 4.6+ support for `name` and `status_display_type`
+# Detect pypresence 4.6+ capabilities
 _rpc_update_params = inspect.signature(Presence.update).parameters
 SUPPORTS_RPC_NAME = "name" in _rpc_update_params
 SUPPORTS_STATUS_DISPLAY_TYPE = (
     "status_display_type" in _rpc_update_params and StatusDisplayType is not None
+)
+SUPPORTS_RPC_URLS = (
+    "large_url" in _rpc_update_params and "details_url" in _rpc_update_params
 )
 
 
@@ -131,14 +343,12 @@ def makeWebRequest(URL, retries=0):
         return httpSession.get(URL, timeout=(5, 15))
     except requests.exceptions.SSLError as e:
         error(f"TLS/SSL error while connecting to `{URL}`: {e}")
-        # Rebuild session in case a pooled TLS connection went stale, keeping cert verification intact
         resetHttpSession()
         if retries < 1:
             sleep(1)
             return makeWebRequest(URL, retries + 1)
         return "error"
     except requests.exceptions.ConnectionError as e:
-        # Handles stale keep-alive sockets and `104 Connection reset by peer`
         resetHttpSession()
         if retries < 2:
             sleep(1)
@@ -255,6 +465,15 @@ def getConfigFile(force=False):
             ]
         },
 
+        "EMULATORS": {
+            "ENABLED": True,
+            "RETROARCH_UDP_ENABLED": True,
+            "RETROARCH_HOST": "127.0.0.1",
+            "RETROARCH_PORT": 55355,
+            "DETECT_STANDALONE_ROMS": True,
+            "PROCESSES": list(EMULATOR_DISPLAY_NAMES.keys())
+        },
+
         "GAME_OVERWRITE": {
             "ENABLED": False,
             "NAME": "NAME",
@@ -263,7 +482,7 @@ def getConfigFile(force=False):
 
         "CUSTOM_ICON": {
             "ENABLED": False,
-            "URL": "https://raw.githubusercontent.com/JustTemmie/steam-presence/main/readmeimages/defaulticon.png",
+            "URL": "https://raw.githubusercontent.com/itachi1621/steam-presence/main/readmeimages/defaulticon.png",
             "TEXT": "Steam Presence on Discord"
         },
 
@@ -282,7 +501,7 @@ def getConfigFile(force=False):
         path = f"{BASE_DIR}/exampleconfig.json"
     else:
         error("Config file not found. Please read the readme and create a config file.")
-        exit()
+        sys.exit(1)
 
     try:
         currentMtime = getmtime(path)
@@ -291,7 +510,7 @@ def getConfigFile(force=False):
             error(f"could not stat config file, keeping previous settings: {e}")
             return configCache
         error(f"could not access config file: {e}")
-        exit()
+        sys.exit(1)
 
     if not force and configCache is not None and path == configFilePath and currentMtime == configLastMtime:
         return configCache
@@ -304,7 +523,7 @@ def getConfigFile(force=False):
             error(f"failed to reload config file (possibly mid-save), keeping previous settings: {e}")
             return configCache
         error(f"failed to parse config file: {e}")
-        exit()
+        sys.exit(1)
 
     wasLoaded = configCache is not None
     configCache = deepMergeDict(defaultSettings, userSettings)
@@ -332,6 +551,181 @@ def clean_rpc_text(value):
     return text[:128]
 
 
+def _pickFolderTitleFromPath(rom_path: str) -> str:
+    """Walk parent directories to find a game title for EBOOT.BIN or unpacked .rpx launches."""
+    current = dirname(rom_path.rstrip("/\\"))
+    for _ in range(4):
+        folder = basename(current)
+        if not folder:
+            break
+        if folder.lower() not in GENERIC_ROM_DIRS:
+            return folder
+        parent = dirname(current)
+        if parent == current:
+            break
+        current = parent
+    return ""
+
+
+def cleanRomTitle(raw_name: str) -> str:
+    raw = raw_name.strip()
+    name = basename(raw)
+    stem, ext = splitext(name)
+    ext_lower = ext.lower()
+
+    # PS3/Vita EBOOT.BIN and unpacked Wii U code/*.rpx store the title in an ancestor folder
+    if name.lower() == "eboot.bin" or (ext_lower == ".rpx" and basename(dirname(raw)).lower() == "code"):
+        folder_name = _pickFolderTitleFromPath(raw)
+        if folder_name:
+            name = folder_name
+        elif ext_lower in ROM_EXTENSIONS:
+            name = stem
+    elif ext_lower in ROM_EXTENSIONS:
+        name = stem
+
+    # Strip bracketed dump tags like [!], [b1], [SLUS-20312]
+    cleaned = re.sub(r"\s*\[[^\]]*\]", "", name)
+    # Strip trailing parenthetical region/revision/disc tags like (USA), (Rev 1), (Disc 1)
+    cleaned = re.sub(r"(\s*\([^)]*\))+\s*$", "", cleaned)
+    if "_" in cleaned and " " not in cleaned:
+        cleaned = cleaned.replace("_", " ")
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+
+    # Reformat No-Intro inverted articles like "Legend of Zelda, The - A Link to the Past"
+    m = re.match(r"^(.+?),\s+(The|A|An)\s+-\s+(.+)$", cleaned)
+    if m:
+        cleaned = f"{m.group(2)} {m.group(1)}: {m.group(3)}"
+    else:
+        m = re.match(r"^(.+?),\s+(The|A|An)$", cleaned)
+        if m:
+            cleaned = f"{m.group(2)} {m.group(1)}"
+
+    return cleaned or name.strip()
+
+
+def resolveLibretroRepo(system_hint="", rom_path="", emu_key=""):
+    """Map a RetroArch system ID, EmuDeck ROM folder, or emulator binary to a libretro-thumbnails repo."""
+    candidates = []
+    if system_hint:
+        candidates.append(system_hint.lower().strip())
+
+    if rom_path:
+        # Check parent folder names (e.g. .../Emulation/roms/gba/Game.gba -> "gba")
+        current = dirname(rom_path.rstrip("/\\"))
+        for _ in range(3):
+            folder = basename(current).lower()
+            if not folder:
+                break
+            candidates.append(folder)
+            parent = dirname(current)
+            if parent == current:
+                break
+            current = parent
+
+    if emu_key:
+        candidates.append(emu_key.lower().strip())
+
+    for key in candidates:
+        if key in LIBRETRO_SYSTEM_REPOS:
+            return LIBRETRO_SYSTEM_REPOS[key]
+    return None
+
+
+def getImageFromLibretro():
+    """Fetch official console boxart from the public libretro-thumbnails repo (no API key needed)."""
+    global coverImage
+    global coverImageText
+
+    if not emuSystemRepo or not emuRawRomName:
+        return
+
+    log(f"searching Libretro Thumbnails ({emuSystemRepo}) for {gameName}")
+
+    raw_stem = basename(emuRawRomName.strip())
+    stem, ext = splitext(raw_stem)
+    if ext.lower() in ROM_EXTENSIONS:
+        raw_stem = stem
+
+    # Libretro thumbnail naming rule replaces these special chars with "_"
+    def sanitize(name):
+        return re.sub(r'[&*/:`<>?\\|"]', "_", name).strip()
+
+    candidates = [sanitize(raw_stem)]
+    # If ROM filename has no region tag like "(USA)", try common No-Intro/Redump regions
+    if not re.search(r"\([^)]+\)\s*$", raw_stem):
+        for region in ("(USA)", "(World)", "(Europe)", "(Japan)", "(USA, Europe)"):
+            candidates.append(sanitize(f"{raw_stem} {region}"))
+
+    for folder in ("Named_Boxarts", "Named_Titles"):
+        for candidate in candidates:
+            if not candidate:
+                continue
+            url = f"https://raw.githubusercontent.com/libretro-thumbnails/{emuSystemRepo}/master/{folder}/{quote(candidate)}.png"
+            try:
+                r = httpSession.head(url, timeout=(5, 10), allow_redirects=True)
+            except requests.exceptions.RequestException:
+                return
+            if r.status_code == 200:
+                coverImage = url
+                coverImageText = gameName
+                log(f"successfully retrieved boxart from Libretro Thumbnails ({folder})")
+                os.makedirs(f"{BASE_DIR}/data", exist_ok=True)
+                with open(f"{BASE_DIR}/data/icons.txt", "a") as icons:
+                    icons.write(f"{gameName.lower()}={coverImage}||{coverImageText}\n")
+                return
+
+    log(f"could not find boxart in Libretro Thumbnails ({emuSystemRepo})")
+
+
+def matchEmulatorToken(token: str, watched: set):
+    """Match an executable name, AppImage/script basename, or Flatpak app ID against watched emulators."""
+    if not token or token.startswith("-"):
+        return None
+
+    base = basename(token.strip()).lower()
+    if not base:
+        return None
+
+    if base in watched:
+        return base
+
+    stem = splitext(base)[0]
+    if stem in watched:
+        return stem
+
+    # Handle Flatpak app IDs like org.DolphinEmu.dolphin-emu or net.pcsx2.PCSX2
+    if "." in base:
+        last_segment = base.rsplit(".", 1)[-1]
+        if last_segment in watched:
+            return last_segment
+
+    # Handle versioned AppImage names like pcsx2-v2.0-linux-appimage-x64-Qt.AppImage
+    if base.endswith(".appimage"):
+        head = re.split(r"[-_.]v?\d", stem, maxsplit=1)[0]
+        if head in watched:
+            return head
+
+    return None
+
+
+def extractRomArg(cmdline: list):
+    """Find a ROM file argument in a process command line (including --flag=path forms)."""
+    for arg in reversed(cmdline[1:]):
+        if not arg:
+            continue
+        candidate = arg
+        if arg.startswith("-"):
+            if "=" in arg:
+                candidate = arg.split("=", 1)[1].strip()
+            else:
+                continue
+        _, ext = splitext(candidate)
+        if ext.lower() in ROM_EXTENSIONS:
+            return candidate
+    return None
+
+
+# --- Cover Art & Steam Data ---
 def getImageFromSGDB(loops=0):
     global coverImage
     global coverImageText
@@ -407,7 +801,7 @@ def getImageFromSGDB(loops=0):
 def getGameSteamID():
     global gameSteamID
 
-    if not gameName:
+    if not gameName or isPlayingEmulator:
         gameSteamID = 0
         return 0
 
@@ -423,7 +817,7 @@ def getGameSteamID():
 
     if r.status_code == 403:
         error("Forbidden, Access to the steam API has been denied, please verify your steam API key")
-        exit()
+        sys.exit(1)
 
     if r.status_code != 200:
         error(f"error code {r.status_code} met when requesting list of games in order to obtain an icon for {gameName}, ignoring")
@@ -563,6 +957,9 @@ def getGameImage():
     if gridEnabled and not coverImage:
         getImageFromSGDB()
 
+    if isPlayingEmulator and not coverImage:
+        getImageFromLibretro()
+
     if appID != defaultAppID and appID != defaultLocalAppID and not coverImage:
         getImageFromDiscord()
 
@@ -606,9 +1003,11 @@ def getGamePrice():
     return priceFormatted
 
 
+# --- Presence Sources (Steam, Web Scrape, Emulators, Local) ---
 def getWebScrapePresence():
     global isPlayingSteamGame
     global isPlayingLocalGame
+    global isPlayingEmulator
     global gameName
     global gameSteamID
 
@@ -654,6 +1053,7 @@ def getWebScrapePresence():
                 if result and "Last Online" not in result:
                     isPlayingSteamGame = False
                     isPlayingLocalGame = False
+                    isPlayingEmulator = False
                     gameSteamID = 0
                     gameName = result
                     return
@@ -662,6 +1062,7 @@ def getWebScrapePresence():
 def getSteamPresence():
     global isPlayingSteamGame
     global isPlayingLocalGame
+    global isPlayingEmulator
     global gameSteamID
 
     r = makeWebRequest(f"https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key={steamAPIKey}&format=json&steamids={userID}")
@@ -672,7 +1073,7 @@ def getSteamPresence():
 
     if r.status_code == 403:
         error("Forbidden, Access to the steam API has been denied, please verify your steam API key")
-        exit()
+        sys.exit(1)
 
     if r.status_code != 200:
         error(f"error code {r.status_code} met when trying to fetch game, ignoring")
@@ -701,6 +1102,7 @@ def getSteamPresence():
                 log(f"found game {game_title} played by {player['personaname']}")
             isPlayingSteamGame = True
             isPlayingLocalGame = False
+            isPlayingEmulator = False
             gameSteamID = int(player["gameid"]) if "gameid" in player else 0
             return game_title
 
@@ -739,7 +1141,137 @@ def getSteamRichPresence():
             gameRichPresence = ""
 
 
-# --- Discord Detectable Games Cache (12h TTL, indexed by Steam SKU + Title) ---
+def queryRetroArchUDP(host="127.0.0.1", port=55355):
+    """Query RetroArch's Network Control Interface (UDP GET_STATUS)."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.settimeout(0.4)
+    try:
+        sock.sendto(b"GET_STATUS\n", (host, int(port)))
+        data, _ = sock.recvfrom(2048)
+    except (socket.timeout, OSError):
+        return None
+    finally:
+        sock.close()
+
+    reply = data.decode("utf-8", errors="ignore").strip()
+    if not reply.startswith("GET_STATUS"):
+        return None
+
+    payload = reply[len("GET_STATUS"):].strip()
+    if not payload or payload.startswith("CONTENTLESS"):
+        return None
+
+    parts = payload.split(" ", 1)
+    if len(parts) < 2:
+        return None
+
+    play_state = parts[0].upper()   # PLAYING or PAUSED
+    content_info = parts[1].strip()
+    if "," not in content_info:
+        return None
+
+    system_id, remainder = content_info.split(",", 1)
+    raw_game = re.sub(r",crc32=[^,]*$", "", remainder).strip()
+    if not raw_game:
+        return None
+
+    title = cleanRomTitle(raw_game)
+    sys_key = system_id.strip().lower()
+    if sys_key and sys_key != "none":
+        sys_label = SYSTEM_DISPLAY_LABELS.get(sys_key, system_id.replace("_", " ").upper())
+    else:
+        sys_label = ""
+    state_prefix = "Paused on RetroArch" if play_state == "PAUSED" else "Playing on RetroArch"
+    emu_status = f"{state_prefix} ({sys_label})" if sys_label else state_prefix
+    repo = resolveLibretroRepo(system_hint=sys_key)
+    return title, emu_status, raw_game, repo
+
+
+def getEmulatorPresence(emu_config, prev_game=""):
+    """Detect loaded ROMs from RetroArch (UDP) or standalone EmuDeck emulators (cmdline)."""
+    global gameName
+    global gameRichPresence
+    global startTime
+    global isPlayingLocalGame
+    global isPlayingSteamGame
+    global isPlayingEmulator
+    global gameSteamID
+    global emuRawRomName
+    global emuSystemRepo
+
+    # 1. RetroArch UDP query (works even when switching ROMs without restarting RetroArch)
+    if emu_config.get("RETROARCH_UDP_ENABLED", True):
+        ra_result = queryRetroArchUDP(
+            emu_config.get("RETROARCH_HOST", "127.0.0.1"),
+            emu_config.get("RETROARCH_PORT", 55355)
+        )
+        if ra_result:
+            rom_title, emu_status, raw_rom, repo = ra_result
+            if prev_game != rom_title:
+                log(f"detected RetroArch ROM: {rom_title} [{emu_status}]")
+            gameName = rom_title
+            gameRichPresence = emu_status
+            emuRawRomName = raw_rom
+            emuSystemRepo = repo
+            isPlayingEmulator = True
+            isPlayingLocalGame = False
+            isPlayingSteamGame = False
+            gameSteamID = 0
+            return True
+
+    # 2. Standalone EmuDeck emulators via process command-line arguments
+    if not emu_config.get("DETECT_STANDALONE_ROMS", True):
+        return False
+
+    watched = {p.lower() for p in emu_config.get("PROCESSES", [])}
+    if not watched:
+        return False
+
+    try:
+        for proc in psutil.process_iter(["name", "cmdline", "create_time"]):
+            try:
+                proc_name = proc.info.get("name") or ""
+                cmdline = proc.info.get("cmdline") or []
+            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                continue
+
+            if len(cmdline) < 2:
+                continue
+
+            matched_emu = matchEmulatorToken(proc_name, watched)
+            if not matched_emu:
+                # Check executable / Flatpak app ID / AppImage tokens before the ROM argument
+                for token in cmdline[:-1]:
+                    matched_emu = matchEmulatorToken(token, watched)
+                    if matched_emu:
+                        break
+
+            if not matched_emu:
+                continue
+
+            rom_arg = extractRomArg(cmdline)
+            if rom_arg:
+                rom_title = cleanRomTitle(rom_arg)
+                emu_label = EMULATOR_DISPLAY_NAMES.get(matched_emu, matched_emu.upper())
+                if prev_game != rom_title:
+                    log(f"detected {emu_label} ROM: {rom_title}")
+                gameName = rom_title
+                gameRichPresence = f"Playing on {emu_label}"
+                emuRawRomName = rom_arg
+                emuSystemRepo = resolveLibretroRepo(rom_path=rom_arg, emu_key=matched_emu)
+                startTime = int(proc.info.get("create_time") or time())
+                isPlayingEmulator = True
+                isPlayingLocalGame = True
+                isPlayingSteamGame = False
+                gameSteamID = 0
+                return True
+    except Exception as e:
+        error(f"error scanning emulator processes: {e}")
+
+    return False
+
+
+# --- Discord Detectable Games Cache (12h TTL, Persisted to Disk) ---
 def getCustomGameIDs():
     global customGameIDsCache
     global customGameIDsLastMtime
@@ -774,6 +1306,51 @@ def getCustomGameIDs():
     return customGameIDsCache
 
 
+def loadDiscordCacheFromDisk():
+    global discordGamesCache
+    global discordSteamIdCache
+    global discordCacheTimestamp
+
+    if not exists(DISCORD_CACHE_FILE):
+        return False
+
+    try:
+        with open(DISCORD_CACHE_FILE, "r") as f:
+            cached = json.load(f)
+        ts = float(cached.get("timestamp", 0))
+        titles = cached.get("titles")
+        steam_ids = cached.get("steam_ids")
+        if isinstance(titles, dict) and isinstance(steam_ids, dict) and (time() - ts) < DISCORD_CACHE_TTL:
+            discordGamesCache = titles
+            discordSteamIdCache = steam_ids
+            discordCacheTimestamp = ts
+            age_hours = round((time() - ts) / 3600, 1)
+            log(
+                f"loaded Discord games cache from disk "
+                f"({len(steam_ids)} Steam SKU links, {len(titles)} titles/aliases, {age_hours}h old)"
+            )
+            return True
+    except (OSError, ValueError, json.JSONDecodeError) as e:
+        error(f"could not read disk Discord cache, will refresh from API: {e}")
+
+    return False
+
+
+def saveDiscordCacheToDisk(timestamp, titles, steam_ids):
+    try:
+        os.makedirs(f"{BASE_DIR}/data", exist_ok=True)
+        tmp_path = f"{DISCORD_CACHE_FILE}.tmp"
+        with open(tmp_path, "w") as f:
+            json.dump({
+                "timestamp": timestamp,
+                "titles": titles,
+                "steam_ids": steam_ids
+            }, f)
+        os.replace(tmp_path, DISCORD_CACHE_FILE)
+    except OSError as e:
+        error(f"could not save Discord cache to disk (continuing in RAM): {e}")
+
+
 def refreshDiscordGamesCache(force=False):
     global discordGamesCache
     global discordSteamIdCache
@@ -783,6 +1360,10 @@ def refreshDiscordGamesCache(force=False):
     hasExistingCache = bool(discordGamesCache or discordSteamIdCache)
     if not force and hasExistingCache and (now - discordCacheTimestamp) < DISCORD_CACHE_TTL:
         return True
+
+    if not force and not hasExistingCache:
+        if loadDiscordCacheFromDisk():
+            return True
 
     log("refreshing Discord detectable games cache...")
     r = makeWebRequest("https://discord.com/api/v10/applications/detectable")
@@ -838,6 +1419,7 @@ def refreshDiscordGamesCache(force=False):
     discordGamesCache = newTitleCache
     discordSteamIdCache = newSteamIdCache
     discordCacheTimestamp = now
+    saveDiscordCacheToDisk(now, newTitleCache, newSteamIdCache)
     log(
         f"cached {len(data)} Discord games "
         f"({len(newSteamIdCache)} Steam SKU links, {len(newTitleCache)} titles/aliases) for 12 hours"
@@ -876,7 +1458,7 @@ def getGameDiscordID():
         return
 
     # 4. Fallback to default app ID (real title will be pushed via pypresence 4.6+ override)
-    if isPlayingLocalGame:
+    if isPlayingLocalGame or isPlayingEmulator:
         log(f"could not find the discord game ID for {gameName}, defaulting to the secondary, local game ID")
         appID = str(defaultLocalAppID)
         return
@@ -929,6 +1511,7 @@ def getLocalPresence():
     global startTime
     global isPlayingLocalGame
     global isPlayingSteamGame
+    global isPlayingEmulator
     global gameSteamID
 
     config = getConfigFile()
@@ -974,6 +1557,7 @@ def getLocalPresence():
                     startTime = processCreationTime
                     isPlayingLocalGame = True
                     isPlayingSteamGame = False
+                    isPlayingEmulator = False
                     gameSteamID = 0
 
                     if not isPlaying:
@@ -989,9 +1573,77 @@ def getLocalPresence():
 
     isPlayingLocalGame = True
     isPlayingSteamGame = False
+    isPlayingEmulator = False
     gameSteamID = 0
     gameName = processName.title()
     startTime = processCreationTime
+
+
+# --- Discord IPC Connection & Presence Push ---
+def connectRPC():
+    global RPC
+    closeRPC()
+    try:
+        rpc_client = Presence(client_id=str(appID))
+        rpc_client.connect()
+        RPC = rpc_client
+        return True
+    except Exception as e:
+        error(f"failed to connect to Discord RPC: {e}")
+        RPC = None
+        return False
+
+
+def closeRPC():
+    global RPC
+    if RPC is None:
+        return
+    try:
+        RPC.clear()
+        RPC.close()
+    except Exception as e:
+        error(f"error closing previous RPC connection (ignoring): {e}")
+    finally:
+        RPC = None
+
+
+def pushRpcUpdate(update_kwargs, allow_reconnect=True):
+    """Send RPC.update(), automatically reconnecting if Discord restarted or woke from sleep."""
+    if RPC is None:
+        if not allow_reconnect or not connectRPC():
+            return False
+
+    try:
+        res = RPC.update(**update_kwargs)
+        log(f"Discord RPC response: {res}")
+        return True
+    except Exception as e:
+        err_str = str(e).lower()
+        pipe_broken = any(k in err_str for k in (
+            "pipe", "closed", "broken", "connection", "event loop", "not connected", "eof"
+        ))
+
+        if allow_reconnect and pipe_broken:
+            log("Discord IPC connection lost; attempting reconnect...")
+            if connectRPC():
+                return pushRpcUpdate(update_kwargs, allow_reconnect=False)
+            return False
+
+        # Fallback if Discord client rejects pypresence 4.6+ optional fields
+        optional_fields = ("name", "status_display_type", "large_url", "details_url")
+        if any(field in update_kwargs for field in optional_fields):
+            error(f"RPC update with extended fields failed ({e}); retrying with standard payload")
+            stripped = {k: v for k, v in update_kwargs.items() if k not in optional_fields}
+            try:
+                res = RPC.update(**stripped)
+                log(f"Discord RPC response (standard payload): {res}")
+                return True
+            except Exception as retry_err:
+                error(f"pushing presence failed...\nError encountered: {retry_err}")
+                return False
+
+        error(f"pushing presence failed...\nError encountered: {e}")
+        return False
 
 
 def setPresenceDetails():
@@ -1007,17 +1659,18 @@ def setPresenceDetails():
         if not currentGameBlacklisted:
             log(f"{gameName} is in blacklist, not creating RPC object.")
             currentGameBlacklisted = True
-        return
+        return False
 
     currentGameBlacklisted = False
 
     if whitelist and gameName.casefold() not in map(str.casefold, whitelist):
         log(f"{gameName} is not in whitelist, not creating RPC object.")
-        return
+        return False
 
     isFallbackApp = (appID == defaultAppID or appID == defaultLocalAppID)
 
-    if isFallbackApp:
+    # Only put gameName into `details` if pypresence cannot override the activity `name`
+    if isFallbackApp and not SUPPORTS_RPC_NAME:
         details = gameName
 
     if gameRichPresence:
@@ -1033,7 +1686,9 @@ def setPresenceDetails():
     if state is None and gameReviewScore != 0:
         state = f"{gameReviewString} - {gameReviewScore}%"
 
-    if addSteamStoreButton and gameSteamID != 0:
+    steam_store_url = f"https://store.steampowered.com/app/{gameSteamID}" if gameSteamID != 0 else None
+
+    if addSteamStoreButton and steam_store_url:
         price = getGamePrice()
         log(f"price of {gameName} - {price}")
         if price is not None:
@@ -1045,7 +1700,7 @@ def setPresenceDetails():
             if len(label) > 32:
                 label = f"on steam! - {price}"
 
-            buttons = [{"label": label[:32], "url": f"https://store.steampowered.com/app/{gameSteamID}"}]
+            buttons = [{"label": label[:32], "url": steam_store_url}]
 
     if not startTime:
         startTime = int(time())
@@ -1066,30 +1721,25 @@ def setPresenceDetails():
         "buttons": buttons,
     }
 
+    # Clickable cover art & details linking to the Steam Store page (pypresence 4.6+)
+    if SUPPORTS_RPC_URLS and steam_store_url:
+        if large_image:
+            update_kwargs["large_url"] = steam_store_url
+        if update_kwargs["details"]:
+            update_kwargs["details_url"] = steam_store_url
+
     # Override generic fallback title ("a game on steam") with the real game name when supported
     if isFallbackApp:
         clean_name = clean_rpc_text(gameName)
         if SUPPORTS_RPC_NAME and clean_name:
             update_kwargs["name"] = clean_name
-        if SUPPORTS_STATUS_DISPLAY_TYPE and update_kwargs["details"]:
+            if SUPPORTS_STATUS_DISPLAY_TYPE:
+                update_kwargs["status_display_type"] = StatusDisplayType.NAME
+        elif SUPPORTS_STATUS_DISPLAY_TYPE and update_kwargs["details"]:
             update_kwargs["status_display_type"] = StatusDisplayType.DETAILS
 
     log("pushing presence to Discord")
-    try:
-        res = RPC.update(**update_kwargs)
-        log(f"Discord RPC response: {res}")
-    except Exception as e:
-        if "name" in update_kwargs or "status_display_type" in update_kwargs:
-            error(f"RPC update with name/status_display_type override failed ({e}); retrying with standard payload")
-            update_kwargs.pop("name", None)
-            update_kwargs.pop("status_display_type", None)
-            try:
-                res = RPC.update(**update_kwargs)
-                log(f"Discord RPC response (fallback payload): {res}")
-            except Exception as retry_err:
-                error(f"pushing presence failed...\nError encountered: {retry_err}")
-        else:
-            error(f"pushing presence failed...\nError encountered: {e}")
+    return pushRpcUpdate(update_kwargs)
 
 
 def verifyProjectVersion():
@@ -1102,7 +1752,7 @@ def verifyProjectVersion():
             import shutil
         except ImportError:
             error("import error whilst importing `shutil`, exiting")
-            exit()
+            sys.exit(1)
 
         if not os.path.exists(f"{BASE_DIR}/data"):
             log(f"creating {BASE_DIR}/data/")
@@ -1133,7 +1783,7 @@ def verifyProjectVersion():
             writeToMetaFile(["structure-version"], "1")
         except Exception as e:
             error(f"error encountered whilst trying to update the config-version to version 1, exiting\nError encountered: {e}")
-            exit()
+            sys.exit(1)
         print("----------------------------------------------------------")
     elif metaFile["structure-version"] == "1":
         print("----------------------------------------------------------")
@@ -1141,7 +1791,7 @@ def verifyProjectVersion():
         print("----------------------------------------------------------")
     else:
         error("invalid structure-version found in meta.json, exiting")
-        exit()
+        sys.exit(1)
 
 
 def checkForUpdate():
@@ -1151,8 +1801,9 @@ def checkForUpdate():
         return
 
     if r.status_code == 404:
-        # No GitHub releases published on the fork yet
+        # Fork has no published GitHub releases yet
         return
+
     if r.status_code != 200:
         error(f"status code {r.status_code} received when trying to find latest version of steam presence, ignoring")
         return
@@ -1162,6 +1813,7 @@ def checkForUpdate():
         return
 
     newestVersion = data["tag_name"]
+
     parsableCurrentVersion = currentVersion.replace("v", "").split(".")
     parsableNewestVersion = newestVersion.replace("v", "").split(".")
 
@@ -1181,20 +1833,6 @@ def checkForUpdate():
             return
 
 
-
-def closeRPC():
-    global RPC
-    if RPC is None:
-        return
-    try:
-        RPC.clear()
-        RPC.close()
-    except Exception as e:
-        error(f"error closing previous RPC connection (ignoring): {e}")
-    finally:
-        RPC = None
-
-
 def parseUserIDs(raw_user_ids):
     if isinstance(raw_user_ids, str):
         return raw_user_ids
@@ -1205,18 +1843,18 @@ def parseUserIDs(raw_user_ids):
             'type error whilst reading the USER_IDS field, please make sure the formatting is correct\n'
             'it should be something like `"USER_IDS": "76561198845672697",`'
         )
-        exit()
+        sys.exit(1)
 
 
 def main():
     global currentVersion
-    currentVersion = "v1.12.4"
+    currentVersion = "v2.0.0"
 
     checkForUpdate()
     verifyProjectVersion()
 
     if not (SUPPORTS_RPC_NAME and SUPPORTS_STATUS_DISPLAY_TYPE):
-        log("note: installed pypresence is older than 4.6; run `python3 -m pip install -U pypresence` to enable real game title overrides on fallback games")
+        log("note: installed pypresence is older than 4.6; run `python3 -m pip install -U pypresence` to enable real game title overrides and clickable Steam URLs")
 
     global userID
     global steamAPIKey
@@ -1239,6 +1877,9 @@ def main():
     global isPlaying
     global isPlayingLocalGame
     global isPlayingSteamGame
+    global isPlayingEmulator
+    global emuRawRomName
+    global emuSystemRepo
 
     global coverImage
     global coverImageText
@@ -1264,6 +1905,9 @@ def main():
     isPlaying = False
     isPlayingLocalGame = False
     isPlayingSteamGame = False
+    isPlayingEmulator = False
+    emuRawRomName = ""
+    emuSystemRepo = None
     startTime = 0
     coverImage = None
     coverImageText = None
@@ -1275,8 +1919,9 @@ def main():
     gameRichPresence = ""
     activeRichPresence = "beaver"
     RPC = None
+    appID = ""
 
-    # Pre-warm the 12-hour Discord games cache once at startup
+    # Pre-warm the 12-hour Discord games cache (from disk if fresh, otherwise API)
     refreshDiscordGamesCache()
 
     log("everything is ready!")
@@ -1293,6 +1938,7 @@ def main():
                 defaultLocalAppID = str(config["LOCAL_GAMES"]["LOCAL_DISCORD_APPLICATION_ID"])
                 doLocalGames = config["LOCAL_GAMES"]["ENABLED"]
                 localGames = config["LOCAL_GAMES"]["GAMES"]
+                emuConfig = config["EMULATORS"]
                 blacklist = config["BLACKLIST"]
                 whitelist = config["WHITELIST"]
 
@@ -1330,8 +1976,19 @@ def main():
                 gameName = customGameName
                 isPlayingLocalGame = False
                 isPlayingSteamGame = False
+                isPlayingEmulator = False
+                gameRichPresence = ""
             else:
                 gameName = getSteamPresence()
+
+                # Check emulators when idle OR when Steam only sees RetroArch / ES-DE
+                if emuConfig.get("ENABLED", True) and (
+                    gameName == "" or gameName.lower() in EMULATOR_LAUNCHER_TITLES
+                ):
+                    if not getEmulatorPresence(emuConfig, previousGameName):
+                        isPlayingEmulator = False
+                elif gameName == "":
+                    isPlayingEmulator = False
 
                 if gameName == "" and doLocalGames:
                     getLocalPresence()
@@ -1341,7 +1998,7 @@ def main():
 
                 if doSteamRichPresence and isPlayingSteamGame:
                     getSteamRichPresence()
-                elif not isPlayingSteamGame:
+                elif not isPlayingSteamGame and not isPlayingEmulator:
                     gameRichPresence = ""
 
             if previousGameName != gameName:
@@ -1360,6 +2017,9 @@ def main():
                         isPlaying = False
                         isPlayingLocalGame = False
                         isPlayingSteamGame = False
+                        isPlayingEmulator = False
+                        emuRawRomName = ""
+                        emuSystemRepo = None
                 else:
                     if doCustomGame:
                         gameSteamID = 0
@@ -1390,12 +2050,7 @@ def main():
                         closeRPC()
 
                     log(f"creating new rich presence object for {gameName} (appID={appID})")
-                    try:
-                        RPC = Presence(client_id=str(appID))
-                        RPC.connect()
-                    except Exception as e:
-                        error(f"failed to connect to Discord RPC: {e}")
-                        RPC = None
+                    if not connectRPC():
                         isPlaying = False
                         previousGameName = ""
                         sleep(30 * (userID.count(",") + 1))
@@ -1408,9 +2063,11 @@ def main():
 
                     print("----------------------------------------------------------")
 
-            if activeRichPresence != gameRichPresence and isPlaying and not currentGameBlacklisted:
-                setPresenceDetails()
-                print("----------------------------------------------------------")
+            # Re-push if Rich Presence text changed OR if Discord dropped and needs reconnect
+            if isPlaying and not currentGameBlacklisted:
+                if activeRichPresence != gameRichPresence or RPC is None:
+                    setPresenceDetails()
+                    print("----------------------------------------------------------")
 
             sleep(30 * (userID.count(",") + 1))
 

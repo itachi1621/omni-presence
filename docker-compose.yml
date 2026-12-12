@@ -1,0 +1,29 @@
+services:
+  steam-presence:
+    build: .
+    image: steam-presence:local
+    container_name: steam-presence
+    restart: unless-stopped
+
+    # Run as your host user so Discord IPC socket permissions and data/ file ownership match.
+    # Start with: UID=$(id -u) GID=$(id -g) docker compose up -d --build
+    user: "${UID:-1000}:${GID:-1000}"
+
+    # Host networking lets the container reach RetroArch's UDP interface on 127.0.0.1:55355.
+    network_mode: host
+
+    # Host PID namespace lets psutil detect local games and standalone EmuDeck emulators.
+    # You can remove this line if you only track Steam games or RetroArch over UDP.
+    pid: host
+
+    environment:
+      - XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/1000}
+      - TZ=${TZ:-UTC}
+
+    volumes:
+      - ./config.json:/app/config.json:ro
+      - ./data:/app/data
+      # Mount the runtime dir so pypresence finds Discord's IPC socket (native, Flatpak, or Snap)
+      - ${XDG_RUNTIME_DIR:-/run/user/1000}:${XDG_RUNTIME_DIR:-/run/user/1000}
+      # Uncomment below if WEB_SCRAPE is enabled in config.json:
+      # - ./cookies.txt:/app/cookies.txt:ro
