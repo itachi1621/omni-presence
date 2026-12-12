@@ -24,4 +24,5 @@ flake.nix
 flake.lock
 installer.sh
 uninstall.sh
+setup-deck-discord.sh
 steam-presence.service

@@ -45,6 +45,19 @@ fi
 "$SCRIPT_DIR/venv/bin/python" -m pip install --upgrade "pypresence>=4.6.0"
 
 if [[ "$OSTYPE" == "linux-gnu"* || "$OSTYPE" == "linux" ]]; then
+  # Work around RetroArch Flatpak's xdg-run/discord-ipc-0:create bug, which fails
+  # to launch once Discord/Vesktop creates the real IPC socket (or blocks Discord
+  # by creating an empty directory at discord-ipc-0 first).
+  if command -v flatpak >/dev/null 2>&1 && flatpak info org.libretro.RetroArch >/dev/null 2>&1; then
+    echo "Detected RetroArch Flatpak; applying discord-ipc-0 override..."
+    flatpak override --user --nofilesystem=xdg-run/discord-ipc-0 org.libretro.RetroArch || true
+    IPC_PATH="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/discord-ipc-0"
+    if [ -d "$IPC_PATH" ] && [ ! -S "$IPC_PATH" ]; then
+      echo "Removing stale empty directory at $IPC_PATH..."
+      rmdir "$IPC_PATH" 2>/dev/null || true
+    fi
+  fi
+
   echo "Configuring systemd user service for Linux..."
   SERVICE_DIR="$HOME/.config/systemd/user"
   SERVICE_FILE="$SERVICE_DIR/steam-presence.service"

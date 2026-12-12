@@ -319,13 +319,18 @@ Adds a small badge image to the bottom-right corner of the Rich Presence cover a
 
 Emulator detection is **enabled by default** (`"EMULATORS": { "ENABLED": true }`) and runs whenever no Steam game is active (or when Steam reports RetroArch / ES-DE).
 
-- **RetroArch (live UDP detection):** Enable RetroArch's Network Command Interface once so ROM switches and `Playing` / `Paused` states are detected live:
+- **RetroArch (UDP detection - optional for ES-DE/SRM):** ROMs launched from ES-DE or Steam ROM Manager are already detected via `cmdline`. Enabling RetroArch's Network Command Interface is optional and adds live `Playing` / `Paused` status plus detection when opening or switching ROMs inside RetroArch's menu:
   1. In RetroArch, go to **Settings -> Network -> Network Commands** and toggle it **ON** (or set `network_cmd_enable = "true"` in `retroarch.cfg`).
   2. Save your configuration (**Main Menu -> Configuration File -> Save Current Configuration**) and restart RetroArch.
   3. Optional test while RetroArch is running:
      ```sh
      echo -n "GET_STATUS" | nc -u -w1 127.0.0.1 55355
      ```
+- **RetroArch Flatpak fix (EmuDeck / Linux):** The `org.libretro.RetroArch` Flatpak manifest includes `xdg-run/discord-ipc-0:create`, which causes RetroArch to fail to launch (`bwrap: Destination is not a file /run/user/1000/discord-ipc-0`) once Discord/Vesktop is running (or blocks Discord if RetroArch runs first and creates an empty directory there). Running `./installer.sh` applies this fix automatically; if you installed manually, run once:
+  ```sh
+  flatpak override --user --nofilesystem=xdg-run/discord-ipc-0 org.libretro.RetroArch
+  rmdir "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/discord-ipc-0" 2>/dev/null || true
+  ```
 - **Standalone EmuDeck emulators:** Games launched via **ES-DE** or **Steam ROM Manager** are detected automatically for `PCSX2`, `Dolphin` (GameCube/Wii), `PrimeHack`, `DuckStation`, `PPSSPP`, `RPCS3` (disc/EBOOT), `Cemu`, `Azahar`, `Citra`, `Lime3DS`, `Ryujinx`, `Ryubing`, `Eden`, `Citron`, `Suyu`, `Yuzu`, `melonDS`, `mGBA`, `RMG`, `xemu`, `Xenia`, `Flycast`, `Vita3K`, `shadPS4`, and `ScummVM`.
 - **Artwork & caveats:**
   - Console boxart is fetched automatically from `libretro-thumbnails` (no API key needed) and cached in `data/icons.txt`. For Switch games or custom artwork, enable SteamGridDB under [Cover Art](#cover-art).
@@ -456,13 +461,29 @@ Make sure `config.json` exists in the repo folder, then run:
 ./installer.sh
 ```
 
-This creates a Python virtual environment, installs dependencies from `requirements.txt`, and configures auto-start (`systemd --user` on Linux or `launchd` on macOS).
+This creates a Python virtual environment, installs dependencies from `requirements.txt`, applies the RetroArch Flatpak `discord-ipc-0` override if `org.libretro.RetroArch` is installed, and configures auto-start (`systemd --user` on Linux or `launchd` on macOS).
 
 To remove the background service and virtual environment later:
 
 ```sh
 ./uninstall.sh
 ```
+
+### Steam Deck / Gaming Mode
+
+- **A logged-in Discord client must be running in Gaming Mode:** SteamOS Gaming Mode (Gamescope) ignores `~/.config/autostart`, so Discord or Vesktop will not start automatically in the background. Without a running Discord client on the Deck, `steam-presence` will detect EmuDeck ROMs locally but fail with `Connection refused` on `discord-ipc-0`.
+  - **Automatic setup (recommended):** Log in to **Vesktop** (recommended, lighter on battery/RAM) or **Discord** once in Desktop Mode, then run:
+    ```sh
+    ./setup-deck-discord.sh
+    ```
+    This auto-detects Vesktop or Discord (Flatpak or native), sets up `steam-presence-discord.service` to run minimized in the background on boot (with display detection for Gamescope and the `user-tmpfiles.d` IPC socket bridge for Flatpak Vesktop), and applies the RetroArch Flatpak fix automatically. You can also pass `--vesktop`, `--discord`, or `--uninstall` to remove it later.
+  - **Manual alternative:** Add Discord or Vesktop as a non-Steam app in Steam and launch it before starting a game in Gaming Mode.
+- **RetroArch Flatpak conflict:** EmuDeck installs RetroArch via Flatpak (`org.libretro.RetroArch`), which breaks when Discord's IPC socket exists unless overridden. Both `./installer.sh` and `./setup-deck-discord.sh` fix this automatically, or you can apply it manually with:
+  ```sh
+  flatpak override --user --nofilesystem=xdg-run/discord-ipc-0 org.libretro.RetroArch
+  rmdir "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/discord-ipc-0" 2>/dev/null || true
+  ```
+- **RetroArch `network_cmd_enable` is optional:** If you launch games via ES-DE or Steam ROM Manager, `cmdline` detection works without changing `retroarch.cfg`. Turn on `network_cmd_enable = "true"` only if you also want live `Playing` / `Paused` status or in-menu ROM switching.
 
 ### Manual `systemd` Service (Linux / Steam Deck)
 
