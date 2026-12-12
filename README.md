@@ -476,7 +476,7 @@ To remove the background service and virtual environment later:
     ```sh
     ./setup-deck-discord.sh
     ```
-    This auto-detects Vesktop or Discord (Flatpak or native), sets up `steam-presence-discord.service` to run minimized in the background on boot (with display detection for Gamescope and the `user-tmpfiles.d` IPC socket bridge for Flatpak Vesktop), and applies the RetroArch Flatpak fix automatically. You can also pass `--vesktop`, `--discord`, or `--uninstall` to remove it later.
+    This auto-detects Vesktop or Discord (Flatpak, native, or Vesktop AppImages in `~/Applications` / `~/Downloads` resolved dynamically across updates), sets up `steam-presence-discord.service` to run minimized in the background on boot (with display detection for Gamescope and the `user-tmpfiles.d` IPC socket bridge for Flatpak Vesktop), and applies the RetroArch Flatpak fix automatically. You can also pass `--vesktop`, `--discord`, or `--uninstall` to remove it later.
   - **Manual alternative:** Add Discord or Vesktop as a non-Steam app in Steam and launch it before starting a game in Gaming Mode.
 - **RetroArch Flatpak conflict:** EmuDeck installs RetroArch via Flatpak (`org.libretro.RetroArch`), which breaks when Discord's IPC socket exists unless overridden. Both `./installer.sh` and `./setup-deck-discord.sh` fix this automatically, or you can apply it manually with:
   ```sh

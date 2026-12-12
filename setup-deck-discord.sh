@@ -17,11 +17,29 @@ Sets up Vesktop or Discord as a background systemd --user service so Discord
 Rich Presence works in SteamOS Gaming Mode (Gamescope) and on Linux desktops.
 
 Options:
-  --vesktop     Use Vesktop (Flatpak or native) without prompting
+  --vesktop     Use Vesktop (Flatpak, native, or AppImage) without prompting
   --discord     Use Discord (Flatpak or native) without prompting
   --uninstall   Stop, disable, and remove $SERVICE_NAME (and tmpfiles bridge)
   -h, --help    Show this help message
 EOF
+}
+
+find_vesktop_appimage() {
+  local best="" best_mtime=0 dir candidate mtime
+  shopt -s nullglob nocaseglob
+  for dir in "$HOME/Applications" "$HOME/Downloads"; do
+    [ -d "$dir" ] || continue
+    for candidate in "$dir"/vesktop*.appimage; do
+      [ -f "$candidate" ] || continue
+      mtime=$(stat -c %Y "$candidate" 2>/dev/null || echo 0)
+      if [ "$mtime" -ge "$best_mtime" ]; then
+        best_mtime="$mtime"
+        best="$candidate"
+      fi
+    done
+  done
+  shopt -u nullglob nocaseglob
+  printf '%s' "$best"
 }
 
 if [ "$(id -u)" -eq 0 ]; then
@@ -76,10 +94,11 @@ if [ "$UNINSTALL" = true ]; then
   exit 0
 fi
 
-# Detect installed Vesktop and Discord clients (Flatpak first, then native PATH)
+# Detect installed Vesktop and Discord clients (Flatpak -> native PATH -> AppImage)
 VESKTOP_CMD=""
 VESKTOP_LABEL=""
 VESKTOP_IS_FLATPAK=false
+VESKTOP_IS_APPIMAGE=false
 DISCORD_CMD=""
 DISCORD_LABEL=""
 
@@ -95,6 +114,13 @@ if [ "$HAS_FLATPAK" = true ] && flatpak info dev.vencord.Vesktop >/dev/null 2>&1
 elif command -v vesktop >/dev/null 2>&1; then
   VESKTOP_CMD="$(command -v vesktop) --start-minimized"
   VESKTOP_LABEL="Vesktop (native)"
+else
+  DETECTED_APPIMAGE="$(find_vesktop_appimage)"
+  if [ -n "$DETECTED_APPIMAGE" ]; then
+    VESKTOP_CMD="APPIMAGE"
+    VESKTOP_LABEL="Vesktop (AppImage: $(basename "$DETECTED_APPIMAGE"))"
+    VESKTOP_IS_APPIMAGE=true
+  fi
 fi
 
 if [ "$HAS_FLATPAK" = true ] && flatpak info com.discordapp.Discord >/dev/null 2>&1; then
@@ -107,8 +133,8 @@ fi
 
 if [ -z "$VESKTOP_CMD" ] && [ -z "$DISCORD_CMD" ]; then
   echo "Error: Neither Vesktop nor Discord was found on this system."
-  echo "Install Vesktop (recommended for Steam Deck) or Discord from Discover,"
-  echo "open it once in Desktop Mode to log in, then re-run this script."
+  echo "Install Vesktop (Discover Flatpak or AppImage in ~/Applications or ~/Downloads)"
+  echo "or Discord from Discover, open it once in Desktop Mode to log in, then re-run this script."
   exit 1
 fi
 
@@ -116,6 +142,7 @@ SELECTED_CMD=""
 SELECTED_LABEL=""
 SELECTED_KIND=""
 SELECTED_IS_FLATPAK_VESKTOP=false
+SELECTED_IS_APPIMAGE_VESKTOP=false
 
 if [ "$PREFERRED" = "vesktop" ]; then
   if [ -z "$VESKTOP_CMD" ]; then
@@ -126,6 +153,7 @@ if [ "$PREFERRED" = "vesktop" ]; then
   SELECTED_LABEL="$VESKTOP_LABEL"
   SELECTED_KIND="vesktop"
   SELECTED_IS_FLATPAK_VESKTOP="$VESKTOP_IS_FLATPAK"
+  SELECTED_IS_APPIMAGE_VESKTOP="$VESKTOP_IS_APPIMAGE"
 elif [ "$PREFERRED" = "discord" ]; then
   if [ -z "$DISCORD_CMD" ]; then
     echo "Error: --discord was requested, but Discord is not installed."
@@ -150,6 +178,7 @@ elif [ -n "$VESKTOP_CMD" ] && [ -n "$DISCORD_CMD" ]; then
       SELECTED_LABEL="$VESKTOP_LABEL"
       SELECTED_KIND="vesktop"
       SELECTED_IS_FLATPAK_VESKTOP="$VESKTOP_IS_FLATPAK"
+      SELECTED_IS_APPIMAGE_VESKTOP="$VESKTOP_IS_APPIMAGE"
       ;;
   esac
 elif [ -n "$VESKTOP_CMD" ]; then
@@ -157,6 +186,7 @@ elif [ -n "$VESKTOP_CMD" ]; then
   SELECTED_LABEL="$VESKTOP_LABEL"
   SELECTED_KIND="vesktop"
   SELECTED_IS_FLATPAK_VESKTOP="$VESKTOP_IS_FLATPAK"
+  SELECTED_IS_APPIMAGE_VESKTOP="$VESKTOP_IS_APPIMAGE"
 else
   SELECTED_CMD="$DISCORD_CMD"
   SELECTED_LABEL="$DISCORD_LABEL"
@@ -195,37 +225,67 @@ fi
 # Small launcher wrapper so DISPLAY / WAYLAND_DISPLAY are detected reliably
 # in SteamOS Gaming Mode (where systemd --user may start before Gamescope exports DISPLAY).
 mkdir -p "$WRAPPER_DIR"
-cat > "$WRAPPER_FILE" <<EOF
+cat > "$WRAPPER_FILE" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 
-RUNTIME_DIR="\${XDG_RUNTIME_DIR:-/run/user/\$(id -u)}"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 
 # Wait up to 30s for a graphical display (Gamescope XWayland or Wayland) to appear
-if [ -z "\${DISPLAY:-}" ] && [ -z "\${WAYLAND_DISPLAY:-}" ]; then
-  for _ in \$(seq 1 30); do
+if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+  for _ in $(seq 1 30); do
     if [ -S /tmp/.X11-unix/X0 ]; then
       export DISPLAY=":0"
       break
     fi
     for sock in /tmp/.X11-unix/X*; do
-      if [ -S "\$sock" ]; then
-        export DISPLAY=":\${sock##*/X}"
+      if [ -S "$sock" ]; then
+        export DISPLAY=":${sock##*/X}"
         break 2
       fi
     done
-    for wsock in "\$RUNTIME_DIR"/wayland-*; do
-      if [ -S "\$wsock" ]; then
-        export WAYLAND_DISPLAY="\$(basename "\$wsock")"
+    for wsock in "$RUNTIME_DIR"/wayland-*; do
+      if [ -S "$wsock" ]; then
+        export WAYLAND_DISPLAY="$(basename "$wsock")"
         break 2
       fi
     done
     sleep 1
   done
 fi
-
-exec $SELECTED_CMD
 EOF
+
+if [ "$SELECTED_IS_APPIMAGE_VESKTOP" = true ]; then
+  cat >> "$WRAPPER_FILE" <<'EOF'
+
+# Resolve the newest Vesktop AppImage dynamically so auto-updates do not break the service
+APPIMAGE=""
+BEST_MTIME=0
+shopt -s nullglob nocaseglob
+for dir in "$HOME/Applications" "$HOME/Downloads"; do
+  [ -d "$dir" ] || continue
+  for candidate in "$dir"/vesktop*.appimage; do
+    [ -f "$candidate" ] || continue
+    mtime=$(stat -c %Y "$candidate" 2>/dev/null || echo 0)
+    if [ "$mtime" -ge "$BEST_MTIME" ]; then
+      BEST_MTIME="$mtime"
+      APPIMAGE="$candidate"
+    fi
+  done
+done
+shopt -u nullglob nocaseglob
+
+if [ -z "$APPIMAGE" ]; then
+  echo "Error: No Vesktop AppImage found in $HOME/Applications or $HOME/Downloads." >&2
+  exit 1
+fi
+
+[ -x "$APPIMAGE" ] || chmod +x "$APPIMAGE"
+exec "$APPIMAGE" --start-minimized
+EOF
+else
+  printf '\nexec %s\n' "$SELECTED_CMD" >> "$WRAPPER_FILE"
+fi
 chmod +x "$WRAPPER_FILE"
 
 mkdir -p "$SERVICE_DIR"
