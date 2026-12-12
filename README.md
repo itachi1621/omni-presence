@@ -9,6 +9,9 @@
 *A maintained & enhanced fork of [JustTemmie/steam-presence](https://github.com/JustTemmie/steam-presence)*
 
 <p>
+  <a href="https://github.com/itachi1621/steam-presence/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/itachi1621/steam-presence/ci.yml?style=for-the-badge&logo=githubactions&logoColor=white&label=CI" alt="CI Status" />
+  </a>
   <a href="https://github.com/itachi1621/steam-presence/releases/latest">
     <img src="https://img.shields.io/github/v/release/itachi1621/steam-presence?style=for-the-badge&logo=github" alt="Latest Release" />
   </a>

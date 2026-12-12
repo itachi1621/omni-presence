@@ -1,0 +1,319 @@
+import json
+import os
+import socket
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import MagicMock, patch
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
+import main
+
+
+class TestRomAndEmulatorHelpers(unittest.TestCase):
+    def test_clean_rom_title_standard_and_nointro(self):
+        self.assertEqual(
+            main.cleanRomTitle("/roms/snes/Super Mario World (USA) [!].sfc"),
+            "Super Mario World",
+        )
+        self.assertEqual(
+            main.cleanRomTitle("/roms/ps2/Metal Gear Solid 3 (USA) (Rev 1).chd"),
+            "Metal Gear Solid 3",
+        )
+        self.assertEqual(
+            main.cleanRomTitle("Legend of Zelda, The - A Link to the Past & Four Swords (USA)"),
+            "The Legend of Zelda: A Link to the Past & Four Swords",
+        )
+        self.assertEqual(
+            main.cleanRomTitle("Simpsons, The (USA).nes"),
+            "The Simpsons",
+        )
+        self.assertEqual(
+            main.cleanRomTitle("Chrono_Trigger_(USA).sfc"),
+            "Chrono Trigger",
+        )
+
+    def test_clean_rom_title_eboot_and_wiiu_rpx(self):
+        self.assertEqual(
+            main.cleanRomTitle("/roms/ps3/Demon's Souls [BLUS30443]/PS3_GAME/USRDIR/EBOOT.BIN"),
+            "Demon's Souls",
+        )
+        self.assertEqual(
+            main.cleanRomTitle("/roms/wiiu/The Legend of Zelda Breath of the Wild/code/U-King.rpx"),
+            "The Legend of Zelda Breath of the Wild",
+        )
+        self.assertEqual(
+            main.cleanRomTitle("/roms/wiiu/Mario Kart 8 (USA).wua"),
+            "Mario Kart 8",
+        )
+
+    def test_match_emulator_token(self):
+        watched = set(main.EMULATOR_DISPLAY_NAMES.keys())
+        self.assertEqual(main.matchEmulatorToken("pcsx2-qt", watched), "pcsx2-qt")
+        self.assertEqual(main.matchEmulatorToken("org.DolphinEmu.dolphin-emu", watched), "dolphin-emu")
+        self.assertEqual(main.matchEmulatorToken("net.pcsx2.PCSX2", watched), "pcsx2")
+        self.assertEqual(
+            main.matchEmulatorToken("/tmp/pcsx2-v2.0-linux-appimage-x64-Qt.AppImage", watched),
+            "pcsx2",
+        )
+        # Avoid false positives on substrings (e.g. "eden" inside "sweden")
+        self.assertIsNone(main.matchEmulatorToken("/home/deck/sweden/app", watched))
+        self.assertIsNone(main.matchEmulatorToken("--branch=stable", watched))
+
+    def test_extract_rom_arg(self):
+        self.assertEqual(
+            main.extractRomArg([
+                "flatpak", "run", "--branch=stable", "--arch=x86_64",
+                "org.DolphinEmu.dolphin-emu", "-b", "-e", "/roms/gc/Melee (USA).rvz",
+            ]),
+            "/roms/gc/Melee (USA).rvz",
+        )
+        self.assertEqual(
+            main.extractRomArg(["dolphin-emu", "--exec=/roms/wii/Mario Galaxy.rvz"]),
+            "/roms/wii/Mario Galaxy.rvz",
+        )
+        self.assertIsNone(main.extractRomArg(["pcsx2-qt", "-fullscreen"]))
+
+    def test_resolve_libretro_repo(self):
+        self.assertEqual(
+            main.resolveLibretroRepo(system_hint="game_boy_advance"),
+            "Nintendo_-_Game_Boy_Advance",
+        )
+        self.assertEqual(
+            main.resolveLibretroRepo(rom_path="/home/deck/Emulation/roms/gc/Melee (USA).rvz", emu_key="dolphin-emu"),
+            "Nintendo_-_GameCube",
+        )
+        self.assertEqual(
+            main.resolveLibretroRepo(rom_path="/home/deck/Emulation/roms/wii/Galaxy (USA).rvz", emu_key="dolphin-emu"),
+            "Nintendo_-_Wii",
+        )
+        self.assertEqual(
+            main.resolveLibretroRepo(rom_path="/tmp/random/God of War.chd", emu_key="pcsx2-qt"),
+            "Sony_-_PlayStation_2",
+        )
+        # Switch has no libretro-thumbnails repo
+        self.assertIsNone(
+            main.resolveLibretroRepo(rom_path="/home/deck/Emulation/roms/switch/Game.nsp", emu_key="ryujinx")
+        )
+
+    def test_libretro_index_case_and_region_fallback(self):
+        fake_index = [
+            "Mega Man Battle Network 5 - Team Protoman (Europe).png",
+            "Mega Man Battle Network 5 - Team Protoman (USA) (Virtual Console).png",
+            "Mega Man Battle Network 5 - Team Protoman (USA).png",
+        ]
+        with patch.object(main, "_getLibretroBoxartIndex", return_value=fake_index):
+            # Case mismatch: ProtoMan -> Protoman
+            self.assertEqual(
+                main._findLibretroBoxartInIndex("Nintendo_-_Game_Boy_Advance", "Mega Man Battle Network 5 - Team ProtoMan (USA)"),
+                "Mega Man Battle Network 5 - Team Protoman (USA).png",
+            )
+            # Missing region tag + spacing difference: prefers non-VC USA
+            self.assertEqual(
+                main._findLibretroBoxartInIndex("Nintendo_-_Game_Boy_Advance", "Mega Man Battle Network 5 - Team Proto Man"),
+                "Mega Man Battle Network 5 - Team Protoman (USA).png",
+            )
+
+    def test_query_retroarch_udp(self):
+        srv = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        srv.bind(("127.0.0.1", 0))
+        port = srv.getsockname()[1]
+
+        def respond(reply_bytes):
+            data, addr = srv.recvfrom(1024)
+            self.assertEqual(data, b"GET_STATUS\n")
+            srv.sendto(reply_bytes, addr)
+
+        try:
+            t = threading.Thread(
+                target=respond,
+                args=(b"GET_STATUS PLAYING nintendo_snes,Super Mario World (USA),crc32=b19ed489\n",),
+            )
+            t.start()
+            self.assertEqual(
+                main.queryRetroArchUDP("127.0.0.1", port),
+                (
+                    "Super Mario World",
+                    "Playing on RetroArch (SNES)",
+                    "Super Mario World (USA)",
+                    "Nintendo_-_Super_Nintendo_Entertainment_System",
+                ),
+            )
+            t.join()
+
+            t = threading.Thread(
+                target=respond,
+                args=(b"GET_STATUS PAUSED game_boy_advance,Legend of Zelda, The - A Link to the Past & Four Swords (USA),crc32=8e91cd13\n",),
+            )
+            t.start()
+            self.assertEqual(
+                main.queryRetroArchUDP("127.0.0.1", port),
+                (
+                    "The Legend of Zelda: A Link to the Past & Four Swords",
+                    "Paused on RetroArch (GBA)",
+                    "Legend of Zelda, The - A Link to the Past & Four Swords (USA)",
+                    "Nintendo_-_Game_Boy_Advance",
+                ),
+            )
+            t.join()
+
+            t = threading.Thread(target=respond, args=(b"GET_STATUS CONTENTLESS\n",))
+            t.start()
+            self.assertIsNone(main.queryRetroArchUDP("127.0.0.1", port))
+            t.join()
+        finally:
+            srv.close()
+
+
+class TestConfigAndUtilityHelpers(unittest.TestCase):
+    def test_deep_merge_dict(self):
+        defaults = {"a": 1, "nested": {"x": True, "y": False}}
+        overrides = {"nested": {"y": True, "z": 3}}
+        merged = main.deepMergeDict(defaults, overrides)
+        self.assertEqual(merged, {"a": 1, "nested": {"x": True, "y": True, "z": 3}})
+        # Original defaults must not be mutated
+        self.assertFalse(defaults["nested"]["y"])
+
+    def test_parse_user_ids(self):
+        self.assertEqual(main.parseUserIDs("12345"), "12345")
+        self.assertEqual(main.parseUserIDs(["111", 222]), "111,222")
+
+    def test_clean_rpc_text_and_remove_chars(self):
+        self.assertIsNone(main.clean_rpc_text(""))
+        self.assertIsNone(main.clean_rpc_text("a"))
+        self.assertEqual(main.clean_rpc_text("  Hades  "), "Hades")
+        self.assertEqual(len(main.clean_rpc_text("x" * 200)), 128)
+        self.assertEqual(main.removeChars("DOOM® Eternal™", main.IGNORED_CHARS), "DOOM Eternal")
+
+    def test_get_config_file_mtime_and_mid_save_recovery(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg_path = os.path.join(tmpdir, "config.json")
+            with open(cfg_path, "w") as f:
+                json.dump({"STEAM_API_KEY": "k1", "USER_IDS": "123"}, f)
+
+            with patch.object(main, "BASE_DIR", tmpdir), \
+                 patch.object(main, "configCache", None), \
+                 patch.object(main, "configFilePath", None), \
+                 patch.object(main, "configLastMtime", None):
+                cfg1 = main.getConfigFile(force=True)
+                self.assertEqual(cfg1["STEAM_API_KEY"], "k1")
+                self.assertTrue(cfg1["EMULATORS"]["ENABLED"])
+
+                # Same mtime returns exact cached object
+                cfg2 = main.getConfigFile()
+                self.assertIs(cfg1, cfg2)
+
+                # Simulate broken JSON mid-save with newer mtime: keeps previous config
+                with open(cfg_path, "w") as f:
+                    f.write("{broken json")
+                future_mtime = os.path.getmtime(cfg_path) + 5
+                os.utime(cfg_path, (future_mtime, future_mtime))
+                cfg3 = main.getConfigFile()
+                self.assertIs(cfg1, cfg3)
+
+                # Valid update reloads settings
+                with open(cfg_path, "w") as f:
+                    json.dump({"STEAM_API_KEY": "k2", "USER_IDS": "456"}, f)
+                future_mtime2 = future_mtime + 5
+                os.utime(cfg_path, (future_mtime2, future_mtime2))
+                cfg4 = main.getConfigFile()
+                self.assertEqual(cfg4["STEAM_API_KEY"], "k2")
+
+
+class TestDiscordCacheAndRpc(unittest.TestCase):
+    def test_discord_cache_refresh_and_disk_roundtrip(self):
+        fake_games = [
+            {
+                "id": "999999",
+                "name": "Hades™",
+                "aliases": ["Hades Game"],
+                "third_party_skus": [{"distributor": "steam", "id": "1145360"}],
+            }
+        ]
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = fake_games
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache_file = os.path.join(tmpdir, "data", "discord_cache.json")
+            with patch.object(main, "BASE_DIR", tmpdir), \
+                 patch.object(main, "DISCORD_CACHE_FILE", cache_file), \
+                 patch.object(main, "discordGamesCache", {}), \
+                 patch.object(main, "discordSteamIdCache", {}), \
+                 patch.object(main, "discordCacheTimestamp", 0.0), \
+                 patch.object(main, "makeWebRequest", return_value=mock_resp):
+                self.assertTrue(main.refreshDiscordGamesCache(force=True))
+                self.assertEqual(main.discordSteamIdCache["1145360"], "999999")
+                self.assertEqual(main.discordGamesCache["hades"], "999999")
+                self.assertEqual(main.discordGamesCache["hades game"], "999999")
+                self.assertTrue(os.path.exists(cache_file))
+
+                # Clear RAM cache and verify reload from disk without network call
+                main.discordGamesCache = {}
+                main.discordSteamIdCache = {}
+                main.discordCacheTimestamp = 0.0
+                self.assertTrue(main.loadDiscordCacheFromDisk())
+                self.assertEqual(main.discordSteamIdCache["1145360"], "999999")
+
+    def test_push_rpc_update_reconnect_and_fallback(self):
+        fake_rpc = MagicMock()
+        # First call simulates broken pipe, second succeeds after reconnect
+        fake_rpc.update.side_effect = [RuntimeError("Broken pipe"), {"evt": None}]
+
+        with patch.object(main, "RPC", fake_rpc, create=True), \
+             patch.object(main, "connectRPC", return_value=True) as mock_connect:
+            self.assertTrue(main.pushRpcUpdate({"details": "Test"}))
+            mock_connect.assert_called_once()
+            self.assertEqual(fake_rpc.update.call_count, 2)
+
+        # Fallback when extended pypresence 4.6 fields are rejected
+        fake_rpc2 = MagicMock()
+        fake_rpc2.update.side_effect = [ValueError("unknown field"), {"evt": None}]
+        with patch.object(main, "RPC", fake_rpc2, create=True):
+            ok = main.pushRpcUpdate({"details": "Playing", "name": "Game", "large_url": "https://example.com"})
+            self.assertTrue(ok)
+            self.assertEqual(fake_rpc2.update.call_args_list[1].kwargs, {"details": "Playing"})
+
+    def test_set_presence_details_filtering_and_fallback_name(self):
+        with patch.object(main, "blacklist", ["Hidden Game"], create=True), \
+             patch.object(main, "whitelist", [], create=True), \
+             patch.object(main, "currentGameBlacklisted", False, create=True), \
+             patch.object(main, "gameName", "hidden game", create=True), \
+             patch.object(main, "pushRpcUpdate") as mock_push:
+            self.assertFalse(main.setPresenceDetails())
+            mock_push.assert_not_called()
+
+        with patch.object(main, "blacklist", [], create=True), \
+             patch.object(main, "whitelist", [], create=True), \
+             patch.object(main, "currentGameBlacklisted", False, create=True), \
+             patch.object(main, "gameName", "The Legend of Zelda", create=True), \
+             patch.object(main, "gameRichPresence", "Playing on RetroArch (GBA)", create=True), \
+             patch.object(main, "activeRichPresence", "", create=True), \
+             patch.object(main, "appID", "1062648118375616594", create=True), \
+             patch.object(main, "defaultAppID", "869994714093465680", create=True), \
+             patch.object(main, "defaultLocalAppID", "1062648118375616594", create=True), \
+             patch.object(main, "gameReviewScore", 0, create=True), \
+             patch.object(main, "gameReviewString", "", create=True), \
+             patch.object(main, "gameSteamID", 0, create=True), \
+             patch.object(main, "addSteamStoreButton", False, create=True), \
+             patch.object(main, "startTime", int(time.time()), create=True), \
+             patch.object(main, "coverImage", "https://example.com/boxart.png", create=True), \
+             patch.object(main, "coverImageText", "The Legend of Zelda", create=True), \
+             patch.object(main, "customIconURL", None, create=True), \
+             patch.object(main, "customIconText", None, create=True), \
+             patch.object(main, "SUPPORTS_RPC_NAME", True), \
+             patch.object(main, "pushRpcUpdate", return_value=True) as mock_push:
+            self.assertTrue(main.setPresenceDetails())
+            payload = mock_push.call_args.args[0]
+            self.assertEqual(payload["name"], "The Legend of Zelda")
+            self.assertEqual(payload["details"], "Playing on RetroArch (GBA)")
+            self.assertIsNone(payload["state"])
+
+
+if __name__ == "__main__":
+    unittest.main()

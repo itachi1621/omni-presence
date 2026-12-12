@@ -386,6 +386,8 @@ discordCacheTimestamp = 0.0
 customGameIDsCache = {}
 customGameIDsLastMtime = None
 
+libretroRepoIndexCache = {}
+
 
 def deepMergeDict(defaults: dict, overrides: dict) -> dict:
     merged = dict(defaults)
@@ -631,6 +633,76 @@ def resolveLibretroRepo(system_hint="", rom_path="", emu_key=""):
     return None
 
 
+def _normalizeLibretroKey(name: str) -> str:
+    """Normalize a ROM/boxart name for case-insensitive and punctuation-tolerant matching."""
+    stem = splitext(name)[0]
+    stem = re.sub(r"\s*\[[^\]]*\]", "", stem)
+    stem = re.sub(r"(\s*\([^)]*\))+\s*$", "", stem)
+    return re.sub(r"[^a-z0-9]+", "", stem.lower())
+
+
+def _getLibretroBoxartIndex(repo: str):
+    """Fetch and cache the list of Named_Boxarts filenames for a libretro-thumbnails repo."""
+    if repo in libretroRepoIndexCache:
+        return libretroRepoIndexCache[repo]
+
+    url = f"https://api.github.com/repos/libretro-thumbnails/{repo}/git/trees/master:Named_Boxarts"
+    r = makeWebRequest(url)
+    if r == "error" or r.status_code != 200:
+        libretroRepoIndexCache[repo] = []
+        return []
+
+    data = safeJson(r, f"Libretro boxart index ({repo})")
+    if not data or not isinstance(data.get("tree"), list):
+        libretroRepoIndexCache[repo] = []
+        return []
+
+    files = [entry["path"] for entry in data["tree"] if isinstance(entry, dict) and entry.get("path", "").lower().endswith(".png")]
+    libretroRepoIndexCache[repo] = files
+    return files
+
+
+def _findLibretroBoxartInIndex(repo: str, raw_stem: str):
+    """Find a case-insensitive or region-tolerant boxart filename in a repo's Named_Boxarts index."""
+    files = _getLibretroBoxartIndex(repo)
+    if not files:
+        return None
+
+    sanitized_lower = re.sub(r'[&*/:`<>?\\|"]', "_", raw_stem).strip().lower() + ".png"
+
+    # 1. Exact case-insensitive filename match (e.g. "Team ProtoMan (USA)" -> "Team Protoman (USA).png")
+    for fn in files:
+        if fn.lower() == sanitized_lower:
+            return fn
+
+    # 2. Region/punctuation-agnostic match (preferring USA/World/Europe non-Virtual-Console boxart)
+    target_key = _normalizeLibretroKey(raw_stem)
+    if not target_key:
+        return None
+
+    matches = [fn for fn in files if _normalizeLibretroKey(fn) == target_key]
+    if not matches:
+        return None
+
+    def rank(fn: str):
+        low = fn.lower()
+        vc_penalty = 1 if "virtual console" in low else 0
+        if "(usa)" in low:
+            region_rank = 0
+        elif "(world)" in low:
+            region_rank = 1
+        elif "(usa," in low:
+            region_rank = 2
+        elif "(europe)" in low:
+            region_rank = 3
+        else:
+            region_rank = 4
+        return (vc_penalty, region_rank, len(fn))
+
+    matches.sort(key=rank)
+    return matches[0]
+
+
 def getImageFromLibretro():
     """Fetch official console boxart from the public libretro-thumbnails repo (no API key needed)."""
     global coverImage
@@ -656,23 +728,47 @@ def getImageFromLibretro():
         for region in ("(USA)", "(World)", "(Europe)", "(Japan)", "(USA, Europe)"):
             candidates.append(sanitize(f"{raw_stem} {region}"))
 
-    for folder in ("Named_Boxarts", "Named_Titles"):
-        for candidate in candidates:
-            if not candidate:
-                continue
-            url = f"https://raw.githubusercontent.com/libretro-thumbnails/{emuSystemRepo}/master/{folder}/{quote(candidate)}.png"
-            try:
-                r = httpSession.head(url, timeout=(5, 10), allow_redirects=True)
-            except requests.exceptions.RequestException:
-                return
-            if r.status_code == 200:
-                coverImage = url
-                coverImageText = gameName
-                log(f"successfully retrieved boxart from Libretro Thumbnails ({folder})")
-                os.makedirs(f"{BASE_DIR}/data", exist_ok=True)
-                with open(f"{BASE_DIR}/data/icons.txt", "a") as icons:
-                    icons.write(f"{gameName.lower()}={coverImage}||{coverImageText}\n")
-                return
+    def save_hit(url, label):
+        global coverImage, coverImageText
+        coverImage = url
+        coverImageText = gameName
+        log(f"successfully retrieved boxart from Libretro Thumbnails ({label})")
+        os.makedirs(f"{BASE_DIR}/data", exist_ok=True)
+        with open(f"{BASE_DIR}/data/icons.txt", "a") as icons:
+            icons.write(f"{gameName.lower()}={coverImage}||{coverImageText}\n")
+
+    # Fast path: direct HEAD request for exact No-Intro/Redump casing
+    for candidate in candidates:
+        if not candidate:
+            continue
+        url = f"https://raw.githubusercontent.com/libretro-thumbnails/{emuSystemRepo}/master/Named_Boxarts/{quote(candidate)}.png"
+        try:
+            r = httpSession.head(url, timeout=(5, 10), allow_redirects=True)
+        except requests.exceptions.RequestException:
+            return
+        if r.status_code == 200:
+            save_hit(url, "Named_Boxarts")
+            return
+
+    # Fallback: case-insensitive / region-tolerant lookup in the repo's Named_Boxarts tree
+    matched_fn = _findLibretroBoxartInIndex(emuSystemRepo, raw_stem)
+    if matched_fn:
+        url = f"https://raw.githubusercontent.com/libretro-thumbnails/{emuSystemRepo}/master/Named_Boxarts/{quote(matched_fn)}"
+        save_hit(url, "Named_Boxarts index")
+        return
+
+    # Final fallback: Named_Titles direct HEAD
+    for candidate in candidates:
+        if not candidate:
+            continue
+        url = f"https://raw.githubusercontent.com/libretro-thumbnails/{emuSystemRepo}/master/Named_Titles/{quote(candidate)}.png"
+        try:
+            r = httpSession.head(url, timeout=(5, 10), allow_redirects=True)
+        except requests.exceptions.RequestException:
+            return
+        if r.status_code == 200:
+            save_hit(url, "Named_Titles")
+            return
 
     log(f"could not find boxart in Libretro Thumbnails ({emuSystemRepo})")
 

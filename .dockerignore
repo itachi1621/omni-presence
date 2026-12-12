@@ -16,7 +16,9 @@ games.txt
 icons.txt
 customGameIDs.json
 
-# Docs, Nix, and host service scripts not needed in container
+# Docs, tests, Nix, and host service scripts not needed in container
+.github/
+tests/
 README.md
 readmeimages/
 nix/
