@@ -1944,7 +1944,7 @@ def parseUserIDs(raw_user_ids):
 
 def main():
     global currentVersion
-    currentVersion = "v2.0.2"
+    currentVersion = "v2.0.3"
 
     checkForUpdate()
     verifyProjectVersion()
