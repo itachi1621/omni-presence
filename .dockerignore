@@ -28,4 +28,6 @@ installer.sh
 uninstall.sh
 setup-deck-discord.sh
 setupwizard.py
+setupwizard.sh
+setupwizard.bat
 steam-presence.service

@@ -146,8 +146,14 @@ python3 -m pip install -r requirements.txt
 Run the interactive setup wizard (auto-detects your local Steam account, opens the Steam API key page, validates your credentials, and generates `config.json`):
 
 ```sh
-python3 setupwizard.py
+# Linux / Steam Deck / macOS
+./setupwizard.sh
+
+# Windows (or double-click setupwizard.bat)
+setupwizard.bat
 ```
+
+*(You can also run `python3 setupwizard.py` directly on any platform.)*
 
 <details>
 <summary>Or create a minimal <code>config.json</code> manually</summary>

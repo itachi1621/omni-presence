@@ -4,7 +4,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 echo "==> Checking shell script syntax..."
-for script in installer.sh uninstall.sh setup-deck-discord.sh; do
+for script in installer.sh uninstall.sh setup-deck-discord.sh setupwizard.sh; do
   bash -n "$REPO_ROOT/$script"
   echo "  OK: $script"
 done
