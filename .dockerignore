@@ -27,4 +27,5 @@ flake.lock
 installer.sh
 uninstall.sh
 setup-deck-discord.sh
+setupwizard.py
 steam-presence.service

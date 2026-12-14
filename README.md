@@ -55,6 +55,7 @@ This fork builds on [JustTemmie/steam-presence](https://github.com/JustTemmie/st
 | 🔒 **Single Persistent HTTP/TLS Session & RPC Auto-Reconnect** | Reuses a pooled `requests.Session` with automatic retries/backoff and automatically reconnects to Discord IPC if Discord restarts or the system wakes from sleep. |
 | 📂 **Smarter File Reading** | Tracks modification timestamps (`mtime`) so `config.json` and `data/customGameIDs.json` are only re-read from disk when they actually change. |
 | 🌍 **Localized Steam Store Pricing** | Supports `STEAM_STORE_REGION` (e.g. `us`, `gb`, `eu`, `ca`, `jp`) for the Steam store button, showing live discounts while ignoring `0%` discounts. |
+| 🧙 **Interactive Setup Wizard (`setupwizard.py`)** | Auto-detects your local Steam account (`loginusers.vdf`), resolves Steam profile URLs/vanity names, opens the API key page, validates your key & profile visibility live, and writes `config.json` automatically. |
 | 🐳 **Docker & Service Recovery** | Includes `Dockerfile` + `docker-compose.yml` for Linux hosts, plus `Restart=on-failure` (`RestartSec=10`) in `steam-presence.service` and `installer.sh`. |
 
 ---
@@ -142,7 +143,16 @@ python3 -m pip install -r requirements.txt
 
 ### 3. Create `config.json`
 
-Copy `exampleconfig.json` or create a minimal `config.json` next to `main.py`:
+Run the interactive setup wizard (auto-detects your local Steam account, opens the Steam API key page, validates your credentials, and generates `config.json`):
+
+```sh
+python3 setupwizard.py
+```
+
+<details>
+<summary>Or create a minimal <code>config.json</code> manually</summary>
+
+Copy `exampleconfig.json` or create `config.json` next to `main.py`:
 
 ```json
 {
@@ -151,8 +161,10 @@ Copy `exampleconfig.json` or create a minimal `config.json` next to `main.py`:
 }
 ```
 
-- Get your `STEAM_API_KEY` → [Steam Web API Key](#steam-web-api-key)
-- Find your `USER_IDS` → [Steam User IDs](#steam-user-ids)
+- Get your `STEAM_API_KEY` -> [Steam Web API Key](#steam-web-api-key)
+- Find your `USER_IDS` -> [Steam User IDs](#steam-user-ids)
+
+</details>
 
 ### 4. Run it
 

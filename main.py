@@ -502,7 +502,7 @@ def getConfigFile(force=False):
     elif exists(f"{BASE_DIR}/exampleconfig.json"):
         path = f"{BASE_DIR}/exampleconfig.json"
     else:
-        error("Config file not found. Please read the readme and create a config file.")
+        error("Config file not found. Run `python3 setupwizard.py` or create a config.json file.")
         sys.exit(1)
 
     try:
@@ -1944,7 +1944,7 @@ def parseUserIDs(raw_user_ids):
 
 def main():
     global currentVersion
-    currentVersion = "v2.0.3"
+    currentVersion = "v2.1.0"
 
     checkForUpdate()
     verifyProjectVersion()

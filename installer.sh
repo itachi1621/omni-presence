@@ -15,8 +15,15 @@ if [ ! -f "$SCRIPT_DIR/main.py" ]; then
 fi
 
 if [ ! -f "$SCRIPT_DIR/config.json" ]; then
+  if [ -t 0 ] && [ -f "$SCRIPT_DIR/setupwizard.py" ]; then
+    echo "config.json not found. Launching setupwizard.py..."
+    python3 "$SCRIPT_DIR/setupwizard.py"
+  fi
+fi
+
+if [ ! -f "$SCRIPT_DIR/config.json" ]; then
   echo "Error: config.json not found in $SCRIPT_DIR"
-  echo "Copy exampleconfig.json to config.json, fill in your settings, then re-run this script."
+  echo "Run 'python3 setupwizard.py' (or copy exampleconfig.json to config.json), then re-run this script."
   exit 1
 fi
 
@@ -89,6 +96,12 @@ EOF
 
   echo "Service installed and started. Check logs with:"
   echo "  journalctl --user -u steam-presence.service -n 25 -f"
+
+  if [ -f /etc/os-release ] && grep -qi "steamos" /etc/os-release && [ ! -f "$SERVICE_DIR/steam-presence-discord.service" ]; then
+    echo ""
+    echo "SteamOS detected! To run Vesktop or Discord automatically in Gaming Mode, run:"
+    echo "  ./setup-deck-discord.sh"
+  fi
 
 elif [[ "$OSTYPE" == "darwin"* ]]; then
   echo "Configuring launchd agent for macOS..."
