@@ -34,7 +34,7 @@
 in
   stdenv.mkDerivation {
     pname = "steam-presence";
-    version = "2.1.2";
+    version = "2.2.0";
 
     inherit src;
     nativeBuildInputs = [

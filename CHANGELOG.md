@@ -2,7 +2,7 @@
 
 All notable changes to the `itachi1621/steam-presence` fork are documented here.
 
-## [Unreleased - `testing` branch]
+## [v2.2.0] - 2026-12-14
 
 ### Added
 - **Self-diagnostic mode (`python3 main.py --doctor`)**: Pass/warn/fail health check covering Python, `pypresence`, `config.json`, Steam Web API & profile visibility, Discord IPC socket, RetroArch UDP & Flatpak override, and LAN Relay.
