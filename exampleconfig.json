@@ -37,6 +37,25 @@
         "DETECT_STANDALONE_ROMS": true
     },
 
+    "LAUNCHERS": {
+        "ENABLED": true,
+        "HEROIC": true,
+        "LUTRIS": true
+    },
+
+    "POLLING": {
+        "ACTIVE_INTERVAL": 15,
+        "IDLE_INTERVAL": 45
+    },
+
+    "RELAY": {
+        "MODE": "off",
+        "HOST": "0.0.0.0",
+        "PORT": 58420,
+        "REMOTE_URL": "",
+        "TOKEN": ""
+    },
+
     "GAME_OVERWRITE": {
         "ENABLED": false,
         "NAME": "Breath of the wild, now on steam!",

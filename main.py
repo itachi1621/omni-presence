@@ -6,21 +6,41 @@ from datetime import datetime
 
 # for loading the config file
 import json
-from os.path import exists, dirname, abspath, getmtime, basename, splitext
+from os.path import exists, dirname, abspath, getmtime, basename, splitext, expanduser
 from urllib.parse import quote
 
-# for system checks, regex ROM cleanup, and RetroArch UDP queries
+# for system checks, CLI flags, Lutris SQLite, LAN relay, regex ROM cleanup, and RetroArch UDP
+import argparse
 import sys
 import os
 import re
 import socket
+import sqlite3
+import subprocess
 import inspect
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 BASE_DIR = dirname(abspath(__file__))
+
+# Guard against pythonw.exe on Windows where sys.stdout / sys.stderr can be None
+if sys.stdout is None or sys.stderr is None:
+    os.makedirs(f"{BASE_DIR}/data", exist_ok=True)
+    _log_handle = open(f"{BASE_DIR}/data/steam-presence.log", "a", encoding="utf-8", buffering=1)
+    if sys.stdout is None:
+        sys.stdout = _log_handle
+    if sys.stderr is None:
+        sys.stderr = _log_handle
+
 DISCORD_CACHE_FILE = f"{BASE_DIR}/data/discord_cache.json"
 DISCORD_CACHE_TTL = 12 * 60 * 60       # 12 hours in seconds
 DISCORD_CACHE_RETRY_DELAY = 10 * 60    # retry failed refresh after 10 minutes
 IGNORED_CHARS = "®©™℠"
+
+EMULATOR_WRAPPER_NAMES = {
+    "flatpak", "flatpak-spawn", "bwrap", "apprun", "apprun.wrapped",
+    "bash", "sh", "zsh", "dash", "env", "gamemoderun", "mangohud",
+    "pressure-vessel", "reaper", "steam-launch-wr", "python", "python3",
+}
 
 EMULATOR_LAUNCHER_TITLES = {
     "retroarch",
@@ -387,6 +407,10 @@ customGameIDsCache = {}
 customGameIDsLastMtime = None
 
 libretroRepoIndexCache = {}
+heroicGamesCache = {}
+heroicCacheMtimes = {}
+lutrisGamesCache = []
+lutrisCacheMtime = None
 
 
 def deepMergeDict(defaults: dict, overrides: dict) -> dict:
@@ -401,16 +425,16 @@ def deepMergeDict(defaults: dict, overrides: dict) -> dict:
 
 def getMetaFile():
     if exists(f"{BASE_DIR}/data/meta.json"):
-        with open(f"{BASE_DIR}/data/meta.json", "r") as f:
+        with open(f"{BASE_DIR}/data/meta.json", "r", encoding="utf-8") as f:
             metaFile = json.load(f)
 
     elif exists(f"{BASE_DIR}/meta.json"):
-        with open(f"{BASE_DIR}/meta.json", "r") as f:
+        with open(f"{BASE_DIR}/meta.json", "r", encoding="utf-8") as f:
             metaFile = json.load(f)
 
     else:
         log("couldn't find the meta file, creating new one")
-        with open(f"{BASE_DIR}/meta.json", "w") as f:
+        with open(f"{BASE_DIR}/meta.json", "w", encoding="utf-8") as f:
             json.dump({"structure-version": "0"}, f)
 
         return getMetaFile()
@@ -427,7 +451,7 @@ def writeToMetaFile(keys: list, value):
 
     target[keys[-1]] = value
 
-    with open(f"{BASE_DIR}/data/meta.json", "w") as f:
+    with open(f"{BASE_DIR}/data/meta.json", "w", encoding="utf-8") as f:
         json.dump(metaFile, f)
 
 
@@ -476,6 +500,25 @@ def getConfigFile(force=False):
             "PROCESSES": list(EMULATOR_DISPLAY_NAMES.keys())
         },
 
+        "LAUNCHERS": {
+            "ENABLED": True,
+            "HEROIC": True,
+            "LUTRIS": True
+        },
+
+        "POLLING": {
+            "ACTIVE_INTERVAL": 15,
+            "IDLE_INTERVAL": 45
+        },
+
+        "RELAY": {
+            "MODE": "off",
+            "HOST": "0.0.0.0",
+            "PORT": 58420,
+            "REMOTE_URL": "",
+            "TOKEN": ""
+        },
+
         "GAME_OVERWRITE": {
             "ENABLED": False,
             "NAME": "NAME",
@@ -518,7 +561,7 @@ def getConfigFile(force=False):
         return configCache
 
     try:
-        with open(path, "r") as f:
+        with open(path, "r", encoding="utf-8") as f:
             userSettings = json.load(f)
     except (OSError, json.JSONDecodeError) as e:
         if configCache is not None:
@@ -734,7 +777,7 @@ def getImageFromLibretro():
         coverImageText = gameName
         log(f"successfully retrieved boxart from Libretro Thumbnails ({label})")
         os.makedirs(f"{BASE_DIR}/data", exist_ok=True)
-        with open(f"{BASE_DIR}/data/icons.txt", "a") as icons:
+        with open(f"{BASE_DIR}/data/icons.txt", "a", encoding="utf-8") as icons:
             icons.write(f"{gameName.lower()}={coverImage}||{coverImageText}\n")
 
     # Fast path: direct HEAD request for exact No-Intro/Redump casing
@@ -859,7 +902,7 @@ def getImageFromSGDB(loops=0):
                 coverImage = entry[2]
                 coverImageText = f"Art by {entry[4]} on SteamGrid DB"
                 log("successfully retrieved icon from SGDB")
-                with open(f"{BASE_DIR}/data/icons.txt", "a") as icons:
+                with open(f"{BASE_DIR}/data/icons.txt", "a", encoding="utf-8") as icons:
                     icons.write(f"{gameName.lower()}={coverImage}||{coverImageText}\n")
                 return
 
@@ -885,7 +928,7 @@ def getImageFromSGDB(loops=0):
                 coverImageText = f"Art by {entry[4]} on SteamGrid DB"
                 log("successfully retrieved icon from SGDB")
 
-                with open(f"{BASE_DIR}/data/icons.txt", "a") as icons:
+                with open(f"{BASE_DIR}/data/icons.txt", "a", encoding="utf-8") as icons:
                     icons.write(f"{gameName.lower()}={coverImage}||{coverImageText}\n")
                 return
 
@@ -1038,7 +1081,7 @@ def getGameImage():
     log(f"fetching icon for {gameName}")
 
     if exists(f"{BASE_DIR}/data/icons.txt"):
-        with open(f"{BASE_DIR}/data/icons.txt", "r") as icons:
+        with open(f"{BASE_DIR}/data/icons.txt", "r", encoding="utf-8") as icons:
             for i in icons:
                 game = i.strip().split("=", 1)
                 if len(game) == 2 and gameName.lower() == game[0]:
@@ -1315,7 +1358,7 @@ def getEmulatorPresence(emu_config, prev_game=""):
             gameSteamID = 0
             return True
 
-    # 2. Standalone EmuDeck emulators via process command-line arguments
+    # 2. Standalone EmuDeck emulators via lightweight two-pass process scan
     if not emu_config.get("DETECT_STANDALONE_ROMS", True):
         return False
 
@@ -1324,19 +1367,37 @@ def getEmulatorPresence(emu_config, prev_game=""):
         return False
 
     try:
-        for proc in psutil.process_iter(["name", "cmdline", "create_time"]):
+        # Pass 1: cheap name-only iteration; only read /proc/<pid>/cmdline for
+        # matching emulators, AppImages, or known launcher wrappers (~95% fewer reads)
+        for proc in psutil.process_iter(["name"]):
             try:
                 proc_name = proc.info.get("name") or ""
-                cmdline = proc.info.get("cmdline") or []
+            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                continue
+
+            proc_low = proc_name.lower()
+            proc_stem = splitext(proc_low)[0]
+            matched_emu = matchEmulatorToken(proc_name, watched)
+
+            if not matched_emu:
+                is_wrapper = (
+                    proc_low in EMULATOR_WRAPPER_NAMES
+                    or proc_stem in EMULATOR_WRAPPER_NAMES
+                    or proc_low.endswith(".appimage")
+                    or proc_low.endswith(".sh")
+                )
+                if not is_wrapper:
+                    continue
+
+            try:
+                cmdline = proc.cmdline() or []
             except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
                 continue
 
             if len(cmdline) < 2:
                 continue
 
-            matched_emu = matchEmulatorToken(proc_name, watched)
             if not matched_emu:
-                # Check executable / Flatpak app ID / AppImage tokens before the ROM argument
                 for token in cmdline[:-1]:
                     matched_emu = matchEmulatorToken(token, watched)
                     if matched_emu:
@@ -1351,11 +1412,15 @@ def getEmulatorPresence(emu_config, prev_game=""):
                 emu_label = EMULATOR_DISPLAY_NAMES.get(matched_emu, matched_emu.upper())
                 if prev_game != rom_title:
                     log(f"detected {emu_label} ROM: {rom_title}")
+                try:
+                    proc_start = int(proc.create_time() or time())
+                except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                    proc_start = int(time())
                 gameName = rom_title
                 gameRichPresence = f"Playing on {emu_label}"
                 emuRawRomName = rom_arg
                 emuSystemRepo = resolveLibretroRepo(rom_path=rom_arg, emu_key=matched_emu)
-                startTime = int(proc.info.get("create_time") or time())
+                startTime = proc_start
                 isPlayingEmulator = True
                 isPlayingLocalGame = True
                 isPlayingSteamGame = False
@@ -1365,6 +1430,527 @@ def getEmulatorPresence(emu_config, prev_game=""):
         error(f"error scanning emulator processes: {e}")
 
     return False
+
+
+# --- Heroic Games Launcher & Lutris Detection (Linux / Steam Deck) ---
+def _getHeroicConfigRoots():
+    home = expanduser("~")
+    return [
+        os.path.join(home, ".config", "heroic"),
+        os.path.join(home, ".var", "app", "com.heroicgameslauncher.hgl", "config", "heroic"),
+    ]
+
+
+def _loadHeroicInstalledGames():
+    """Load installed Epic/GOG/Amazon/Sideloaded games from Heroic (mtime-cached)."""
+    global heroicGamesCache
+    global heroicCacheMtimes
+
+    files_to_check = []
+    for root in _getHeroicConfigRoots():
+        if not os.path.isdir(root):
+            continue
+        files_to_check.extend([
+            (os.path.join(root, "legendaryConfig", "legendary", "installed.json"), "epic"),
+            (os.path.join(root, "gog_store", "installed.json"), "gog"),
+            (os.path.join(root, "store_cache", "gog_library.json"), "gog_meta"),
+            (os.path.join(root, "nile_config", "nile", "installed.json"), "amazon"),
+            (os.path.join(root, "store_cache", "nile_library.json"), "amazon_meta"),
+            (os.path.join(root, "sideload_apps", "library.json"), "sideload"),
+        ])
+
+    current_mtimes = {}
+    for path, _ in files_to_check:
+        if exists(path):
+            try:
+                current_mtimes[path] = getmtime(path)
+            except OSError:
+                continue
+
+    if current_mtimes == heroicCacheMtimes and heroicGamesCache:
+        return heroicGamesCache
+
+    title_by_app = {}
+    # First collect metadata titles for GOG / Amazon where installed.json only has appName
+    for path, kind in files_to_check:
+        if kind not in ("gog_meta", "amazon_meta") or path not in current_mtimes:
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            games = data.get("games", []) if isinstance(data, dict) else []
+            for g in games:
+                if isinstance(g, dict) and g.get("app_name") and g.get("title"):
+                    title_by_app[str(g["app_name"])] = str(g["title"])
+        except (OSError, json.JSONDecodeError):
+            continue
+
+    install_map = {}
+    for path, kind in files_to_check:
+        if path not in current_mtimes or kind.endswith("_meta"):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            continue
+
+        if kind == "epic" and isinstance(data, dict):
+            for app_id, info in data.items():
+                if not isinstance(info, dict):
+                    continue
+                ip = (info.get("install_path") or "").rstrip("/\\")
+                title = info.get("title") or title_by_app.get(str(app_id))
+                if ip and title:
+                    install_map[ip.lower()] = (title, "Epic")
+        elif kind == "gog" and isinstance(data, dict):
+            for info in data.get("installed", []):
+                if not isinstance(info, dict):
+                    continue
+                ip = (info.get("install_path") or "").rstrip("/\\")
+                app_id = str(info.get("appName") or "")
+                title = info.get("title") or title_by_app.get(app_id) or basename(ip)
+                if ip and title:
+                    install_map[ip.lower()] = (title, "GOG")
+        elif kind == "amazon" and isinstance(data, list):
+            for info in data:
+                if not isinstance(info, dict):
+                    continue
+                ip = (info.get("path") or "").rstrip("/\\")
+                app_id = str(info.get("id") or "")
+                title = title_by_app.get(app_id) or basename(ip)
+                if ip and title:
+                    install_map[ip.lower()] = (title, "Amazon")
+        elif kind == "sideload" and isinstance(data, dict):
+            for info in data.get("games", []):
+                if not isinstance(info, dict):
+                    continue
+                install_obj = info.get("install") if isinstance(info.get("install"), dict) else {}
+                exe_path = (install_obj.get("executable") or "").rstrip("/\\")
+                folder = dirname(exe_path) if exe_path else ""
+                title = info.get("title")
+                if folder and title:
+                    install_map[folder.lower()] = (title, "Heroic")
+
+    heroicGamesCache = install_map
+    heroicCacheMtimes = current_mtimes
+    return heroicGamesCache
+
+
+def _getLutrisDbPaths():
+    home = expanduser("~")
+    return [
+        os.path.join(home, ".local", "share", "lutris", "pga.db"),
+        os.path.join(home, ".var", "app", "net.lutris.Lutris", "data", "lutris", "pga.db"),
+    ]
+
+
+def _loadLutrisInstalledGames():
+    """Load installed games from Lutris's pga.db SQLite database (read-only, mtime-cached)."""
+    global lutrisGamesCache
+    global lutrisCacheMtime
+
+    db_path = None
+    for candidate in _getLutrisDbPaths():
+        if exists(candidate):
+            db_path = candidate
+            break
+
+    if not db_path:
+        return []
+
+    try:
+        mtime = getmtime(db_path)
+    except OSError:
+        return lutrisGamesCache
+
+    if mtime == lutrisCacheMtime and lutrisGamesCache:
+        return lutrisGamesCache
+
+    entries = []
+    conn = None
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=1.0)
+        cur = conn.execute(
+            "SELECT name, slug, directory FROM games "
+            "WHERE installed = 1 AND name IS NOT NULL AND name != ''"
+        )
+        for name, slug, directory in cur.fetchall():
+            norm_dir = (directory or "").rstrip("/\\").lower()
+            entries.append((str(name), (slug or "").lower(), norm_dir))
+        lutrisGamesCache = entries
+        lutrisCacheMtime = mtime
+    except sqlite3.Error:
+        pass
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass
+
+    return lutrisGamesCache
+
+
+def matchLauncherGameFromCmdline(cmdline_text_lower: str, heroic_map: dict, lutris_games: list):
+    """Pure matching helper: check if a process command line belongs to a Heroic or Lutris game."""
+    if not cmdline_text_lower:
+        return None
+
+    # Prefer longest install_path match so nested paths match accurately
+    for install_path, (title, store) in sorted(heroic_map.items(), key=lambda kv: len(kv[0]), reverse=True):
+        if install_path and install_path in cmdline_text_lower:
+            status = f"Playing via Heroic ({store})" if store != "Heroic" else "Playing via Heroic"
+            return title, status
+
+    for name, slug, directory in lutris_games:
+        if directory and len(directory) > 4 and directory in cmdline_text_lower:
+            return name, "Playing via Lutris"
+        if "lutris-wrapper" in cmdline_text_lower and slug and slug in cmdline_text_lower:
+            return name, "Playing via Lutris"
+
+    return None
+
+
+def getLauncherPresence(launcher_config, prev_game=""):
+    """Detect running games launched via Heroic Games Launcher or Lutris."""
+    global gameName
+    global gameRichPresence
+    global startTime
+    global isPlayingLocalGame
+    global isPlayingSteamGame
+    global isPlayingEmulator
+    global gameSteamID
+    global emuRawRomName
+    global emuSystemRepo
+
+    if not launcher_config.get("ENABLED", True):
+        return False
+
+    heroic_map = _loadHeroicInstalledGames() if launcher_config.get("HEROIC", True) else {}
+    lutris_games = _loadLutrisInstalledGames() if launcher_config.get("LUTRIS", True) else []
+
+    if not heroic_map and not lutris_games:
+        return False
+
+    try:
+        for proc in psutil.process_iter(["cmdline", "create_time"]):
+            try:
+                cmdline = proc.info.get("cmdline") or []
+            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                continue
+
+            if not cmdline:
+                continue
+
+            joined = " ".join(cmdline).lower()
+            matched = matchLauncherGameFromCmdline(joined, heroic_map, lutris_games)
+            if matched:
+                title, status = matched
+                if prev_game != title:
+                    log(f"detected launcher game: {title} [{status}]")
+                gameName = title
+                gameRichPresence = status
+                startTime = int(proc.info.get("create_time") or time())
+                isPlayingLocalGame = True
+                isPlayingSteamGame = False
+                isPlayingEmulator = False
+                emuRawRomName = ""
+                emuSystemRepo = None
+                gameSteamID = 0
+                return True
+    except Exception as e:
+        error(f"error scanning Heroic/Lutris processes: {e}")
+
+    return False
+
+
+# --- LAN Relay Mode (Steam Deck headless server -> Desktop Discord client) ---
+def _detectLocalRelayPayload(config, prev_game=""):
+    """Detect local Emulator / Heroic / Lutris / Local game for LAN relay server."""
+    global gameName, gameRichPresence, startTime, isPlayingLocalGame
+    global isPlayingSteamGame, isPlayingEmulator, gameSteamID, emuRawRomName, emuSystemRepo
+
+    gameName = ""
+    gameRichPresence = ""
+    emuRawRomName = ""
+    emuSystemRepo = None
+    isPlayingEmulator = False
+    isPlayingLocalGame = False
+    isPlayingSteamGame = False
+    gameSteamID = 0
+
+    emu_cfg = config.get("EMULATORS", {})
+    if emu_cfg.get("ENABLED", True):
+        getEmulatorPresence(emu_cfg, prev_game)
+
+    if not gameName:
+        launcher_cfg = config.get("LAUNCHERS", {})
+        if launcher_cfg.get("ENABLED", True):
+            getLauncherPresence(launcher_cfg, prev_game)
+
+    if not gameName and config.get("LOCAL_GAMES", {}).get("ENABLED", False):
+        getLocalPresence()
+
+    if not gameName:
+        return {"active": False}
+
+    return {
+        "active": True,
+        "game_name": gameName,
+        "rich_presence": gameRichPresence,
+        "start_time": int(startTime or time()),
+        "is_emulator": bool(isPlayingEmulator),
+        "emu_raw_rom": emuRawRomName,
+        "emu_system_repo": emuSystemRepo,
+    }
+
+
+def runRelayServer():
+    """Run a lightweight headless HTTP relay server (no Discord client needed on this device)."""
+    config = getConfigFile(force=True)
+    relay_cfg = config.get("RELAY", {})
+    host = relay_cfg.get("HOST", "0.0.0.0")
+    port = int(relay_cfg.get("PORT", 58420))
+    expected_token = relay_cfg.get("TOKEN", "")
+    last_reported = {"name": ""}
+
+    class RelayHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path not in ("/status", "/"):
+                self.send_response(404)
+                self.end_headers()
+                return
+
+            if expected_token and self.headers.get("X-Relay-Token", "") != expected_token:
+                self.send_response(403)
+                self.end_headers()
+                return
+
+            cfg = getConfigFile()
+            payload = _detectLocalRelayPayload(cfg, last_reported["name"])
+            last_reported["name"] = payload.get("game_name", "") if payload.get("active") else ""
+            body = json.dumps(payload).encode("utf-8")
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):
+            # Keep relay logs quiet unless something changes
+            return
+
+    server = ThreadingHTTPServer((host, port), RelayHandler)
+    log(f"LAN relay server listening on http://{host}:{port}/status (no Discord client required on this device)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        log("shutting down LAN relay server...")
+    finally:
+        server.server_close()
+
+
+def getRelayPresence(relay_config, prev_game=""):
+    """Fetch active emulator/launcher/local game from a remote LAN relay server (e.g. Steam Deck)."""
+    global gameName, gameRichPresence, startTime, isPlayingLocalGame
+    global isPlayingSteamGame, isPlayingEmulator, gameSteamID, emuRawRomName, emuSystemRepo
+
+    remote_url = (relay_config.get("REMOTE_URL") or "").strip().rstrip("/")
+    if not remote_url:
+        return False
+
+    url = remote_url if remote_url.endswith("/status") else f"{remote_url}/status"
+    headers = {}
+    token = relay_config.get("TOKEN", "")
+    if token:
+        headers["X-Relay-Token"] = token
+
+    try:
+        r = httpSession.get(url, headers=headers, timeout=(2, 4))
+    except requests.exceptions.RequestException:
+        return False
+
+    if r.status_code != 200:
+        return False
+
+    data = safeJson(r, "LAN relay status")
+    if not isinstance(data, dict) or not data.get("active") or not data.get("game_name"):
+        return False
+
+    title = str(data["game_name"])
+    if prev_game != title:
+        log(f"received LAN relay game: {title}")
+
+    gameName = title
+    gameRichPresence = str(data.get("rich_presence") or "")
+    startTime = int(data.get("start_time") or time())
+    isPlayingEmulator = bool(data.get("is_emulator", False))
+    isPlayingLocalGame = True
+    isPlayingSteamGame = False
+    emuRawRomName = str(data.get("emu_raw_rom") or "")
+    emuSystemRepo = data.get("emu_system_repo") or None
+    gameSteamID = 0
+    return True
+
+
+# --- Self-Diagnostic Mode (`python3 main.py --doctor`) ---
+def runDoctor():
+    """Run a clean pass/warn/fail diagnostic check without printing secrets."""
+    print("==========================================================")
+    print("  Steam Presence Doctor")
+    print("==========================================================")
+
+    failures = 0
+
+    def ok(msg):
+        print(f"  [PASS] {msg}")
+
+    def warn(msg):
+        print(f"  [WARN] {msg}")
+
+    def fail(msg):
+        nonlocal failures
+        failures += 1
+        print(f"  [FAIL] {msg}")
+
+    # 1. Python & pypresence
+    py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+    ok(f"Python {py_ver} ({sys.platform})")
+    try:
+        import pypresence as _pp
+        pp_ver = getattr(_pp, "__version__", "unknown")
+    except Exception:
+        pp_ver = "unknown"
+    if SUPPORTS_RPC_NAME and SUPPORTS_STATUS_DISPLAY_TYPE and SUPPORTS_RPC_URLS:
+        ok(f"pypresence {pp_ver} (supports title override & clickable URLs)")
+    else:
+        warn(f"pypresence {pp_ver} is older than 4.6; run `pip install -U pypresence` for real fallback titles")
+
+    # 2. Config file
+    cfg_path = f"{BASE_DIR}/config.json"
+    config = None
+    if not exists(cfg_path):
+        fail(f"config.json not found at {cfg_path} (run `python3 setupwizard.py`)")
+    else:
+        try:
+            config = getConfigFile(force=True)
+            api_key = config.get("STEAM_API_KEY", "")
+            raw_ids = config.get("USER_IDS", "")
+            if not api_key or api_key == "STEAM_API_KEY":
+                fail("STEAM_API_KEY is missing or still set to placeholder")
+            else:
+                ok("config.json loaded and STEAM_API_KEY is set")
+            if not raw_ids or raw_ids == "USER_ID":
+                fail("USER_IDS is missing or still set to placeholder")
+            else:
+                uid_str = parseUserIDs(raw_ids)
+                ok(f"USER_IDS configured ({uid_str.count(',') + 1} account(s))")
+        except SystemExit:
+            fail("config.json could not be parsed as valid JSON")
+
+    # 3. Steam Web API reachability & profile visibility
+    if config and config.get("STEAM_API_KEY") not in ("", "STEAM_API_KEY") and config.get("USER_IDS") not in ("", "USER_ID"):
+        uid_str = parseUserIDs(config["USER_IDS"])
+        r = makeWebRequest(
+            f"https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/"
+            f"?key={config['STEAM_API_KEY']}&format=json&steamids={uid_str}"
+        )
+        if r == "error":
+            fail("Could not reach Steam Web API (network error)")
+        elif r.status_code == 403:
+            fail("Steam Web API returned 403 Forbidden (invalid STEAM_API_KEY)")
+        elif r.status_code != 200:
+            fail(f"Steam Web API returned HTTP {r.status_code}")
+        else:
+            data = safeJson(r, "doctor GetPlayerSummaries")
+            players = (data or {}).get("response", {}).get("players", [])
+            if not players:
+                fail("Steam Web API returned no matching players for USER_IDS")
+            else:
+                for p in players:
+                    name = p.get("personaname", "Unknown")
+                    vis = p.get("communityvisibilitystate", 0)
+                    if vis == 3:
+                        ok(f"Steam profile '{name}' is reachable & Public")
+                    else:
+                        warn(f"Steam profile '{name}' is NOT Public (set Game Details to Public on Steam)")
+
+    # 4. Discord IPC socket check
+    if sys.platform.startswith("linux"):
+        ipc_path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"), "discord-ipc-0")
+        if os.path.isdir(ipc_path) and not os.path.islink(ipc_path):
+            fail(f"{ipc_path} is a stale directory (likely from RetroArch Flatpak); run `rmdir {ipc_path}`")
+
+    try:
+        from pypresence.utils import get_ipc_path
+        found_ipc = get_ipc_path()
+        if found_ipc:
+            ok(f"Discord IPC socket found: {found_ipc}")
+        else:
+            warn("No running Discord/Vesktop IPC socket found (start Discord/Vesktop on this machine)")
+    except Exception as e:
+        warn(f"Could not inspect Discord IPC socket: {e}")
+
+    # 5. RetroArch UDP & Flatpak override check
+    emu_cfg = (config or {}).get("EMULATORS", {})
+    if emu_cfg.get("ENABLED", True):
+        ra_host = emu_cfg.get("RETROARCH_HOST", "127.0.0.1")
+        ra_port = emu_cfg.get("RETROARCH_PORT", 55355)
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(0.35)
+        try:
+            sock.sendto(b"GET_STATUS\n", (ra_host, int(ra_port)))
+            reply, _ = sock.recvfrom(512)
+            ok(f"RetroArch UDP ({ra_host}:{ra_port}) responded: {reply.decode('utf-8', errors='ignore').strip()}")
+        except (socket.timeout, OSError):
+            warn(f"RetroArch UDP ({ra_host}:{ra_port}) not responding (normal if RetroArch is closed)")
+        finally:
+            sock.close()
+
+        if sys.platform.startswith("linux"):
+            try:
+                has_ra = subprocess.run(
+                    ["flatpak", "info", "org.libretro.RetroArch"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
+                ).returncode == 0
+                if has_ra:
+                    ov = subprocess.run(
+                        ["flatpak", "override", "--user", "--show", "org.libretro.RetroArch"],
+                        capture_output=True, text=True, check=False
+                    )
+                    if "!xdg-run/discord-ipc-0" in ov.stdout:
+                        ok("RetroArch Flatpak discord-ipc-0 override is applied")
+                    else:
+                        warn("RetroArch Flatpak lacks discord-ipc-0 override; run `./installer.sh` or `flatpak override --user --nofilesystem=xdg-run/discord-ipc-0 org.libretro.RetroArch`")
+            except FileNotFoundError:
+                pass
+
+    # 6. LAN Relay check (if configured in client mode)
+    relay_cfg = (config or {}).get("RELAY", {})
+    if relay_cfg.get("MODE") == "client":
+        remote_url = (relay_cfg.get("REMOTE_URL") or "").strip().rstrip("/")
+        if not remote_url:
+            fail("RELAY.MODE is 'client' but RELAY.REMOTE_URL is empty")
+        else:
+            test_url = remote_url if remote_url.endswith("/status") else f"{remote_url}/status"
+            hdrs = {"X-Relay-Token": relay_cfg["TOKEN"]} if relay_cfg.get("TOKEN") else {}
+            try:
+                rr = httpSession.get(test_url, headers=hdrs, timeout=(2, 4))
+                if rr.status_code == 200:
+                    ok(f"LAN relay server reachable at {test_url}")
+                else:
+                    warn(f"LAN relay server at {test_url} returned HTTP {rr.status_code}")
+            except requests.exceptions.RequestException:
+                warn(f"LAN relay server at {test_url} is unreachable (normal if Deck is asleep)")
+
+    print("==========================================================")
+    if failures == 0:
+        print("All critical checks passed!")
+        return 0
+    print(f"{failures} critical check(s) failed. Fix the [FAIL] items above and re-run `--doctor`.")
+    return 1
 
 
 # --- Discord Detectable Games Cache (12h TTL, Persisted to Disk) ---
@@ -1387,7 +1973,7 @@ def getCustomGameIDs():
         return customGameIDsCache
 
     try:
-        with open(path, "r") as f:
+        with open(path, "r", encoding="utf-8") as f:
             raw = json.load(f)
         normalized = {}
         for name, cid in raw.items():
@@ -1411,7 +1997,7 @@ def loadDiscordCacheFromDisk():
         return False
 
     try:
-        with open(DISCORD_CACHE_FILE, "r") as f:
+        with open(DISCORD_CACHE_FILE, "r", encoding="utf-8") as f:
             cached = json.load(f)
         ts = float(cached.get("timestamp", 0))
         titles = cached.get("titles")
@@ -1436,7 +2022,7 @@ def saveDiscordCacheToDisk(timestamp, titles, steam_ids):
     try:
         os.makedirs(f"{BASE_DIR}/data", exist_ok=True)
         tmp_path = f"{DISCORD_CACHE_FILE}.tmp"
-        with open(tmp_path, "w") as f:
+        with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump({
                 "timestamp": timestamp,
                 "titles": titles,
@@ -1645,7 +2231,7 @@ def getLocalPresence():
 
     gamesFilePath = f"{BASE_DIR}/data/games.txt"
     if exists(gamesFilePath):
-        with open(gamesFilePath, "r+") as gamesFile:
+        with open(gamesFilePath, "r+", encoding="utf-8") as gamesFile:
             for i in gamesFile:
                 game = i.strip().split("=", 1)
                 if len(game) == 2 and game[0].lower() == processName.lower():
@@ -1664,7 +2250,7 @@ def getLocalPresence():
             gamesFile.write(f"{processName}={processName.title()}\n")
     else:
         log("games.txt does not exist, creating one")
-        with open(gamesFilePath, "a") as gamesFile:
+        with open(gamesFilePath, "a", encoding="utf-8") as gamesFile:
             gamesFile.write(f"{processName}={processName.title()}\n")
 
     isPlayingLocalGame = True
@@ -1863,7 +2449,7 @@ def verifyProjectVersion():
         for i, content in expectedFiles.items():
             if not os.path.exists(f"{BASE_DIR}/{i}"):
                 log(f"creating file `{i}` with content `{content}`")
-                with open(f"{BASE_DIR}/{i}", "w") as f:
+                with open(f"{BASE_DIR}/{i}", "w", encoding="utf-8") as f:
                     f.write(content)
 
         try:
@@ -2035,6 +2621,11 @@ def main():
                 doLocalGames = config["LOCAL_GAMES"]["ENABLED"]
                 localGames = config["LOCAL_GAMES"]["GAMES"]
                 emuConfig = config["EMULATORS"]
+                launcherConfig = config["LAUNCHERS"]
+                pollingConfig = config["POLLING"]
+                relayConfig = config["RELAY"]
+                activePollInterval = max(5, int(pollingConfig.get("ACTIVE_INTERVAL", 15)))
+                idlePollInterval = max(5, int(pollingConfig.get("IDLE_INTERVAL", 45)))
                 blacklist = config["BLACKLIST"]
                 whitelist = config["WHITELIST"]
 
@@ -2086,6 +2677,12 @@ def main():
                 elif gameName == "":
                     isPlayingEmulator = False
 
+                if gameName == "" and launcherConfig.get("ENABLED", True):
+                    getLauncherPresence(launcherConfig, previousGameName)
+
+                if gameName == "" and relayConfig.get("MODE") == "client":
+                    getRelayPresence(relayConfig, previousGameName)
+
                 if gameName == "" and doLocalGames:
                     getLocalPresence()
 
@@ -2094,7 +2691,7 @@ def main():
 
                 if doSteamRichPresence and isPlayingSteamGame:
                     getSteamRichPresence()
-                elif not isPlayingSteamGame and not isPlayingEmulator:
+                elif not isPlayingSteamGame and not isPlayingEmulator and not isPlayingLocalGame:
                     gameRichPresence = ""
 
             if previousGameName != gameName:
@@ -2149,7 +2746,7 @@ def main():
                     if not connectRPC():
                         isPlaying = False
                         previousGameName = ""
-                        sleep(30 * (userID.count(",") + 1))
+                        sleep(idlePollInterval * (userID.count(",") + 1))
                         continue
 
                     setPresenceDetails()
@@ -2165,7 +2762,8 @@ def main():
                     setPresenceDetails()
                     print("----------------------------------------------------------")
 
-            sleep(30 * (userID.count(",") + 1))
+            poll_seconds = activePollInterval if isPlaying else idlePollInterval
+            sleep(poll_seconds * (userID.count(",") + 1))
 
     except KeyboardInterrupt:
         log("shutting down cleanly...")
@@ -2176,5 +2774,27 @@ def main():
             pass
 
 
-if __name__ == "__main__":
+def cli():
+    parser = argparse.ArgumentParser(description="Steam Presence - Discord Rich Presence for Steam, RetroArch, EmuDeck, Heroic, and Lutris")
+    parser.add_argument("--doctor", action="store_true", help="Run self-diagnostics and exit")
+    parser.add_argument("--relay-server", action="store_true", help="Run as a headless LAN relay server (e.g. on Steam Deck without Discord)")
+    args = parser.parse_args()
+
+    if args.doctor:
+        sys.exit(runDoctor())
+
+    if args.relay_server:
+        runRelayServer()
+        return
+
+    # Also support starting relay server via config.json RELAY.MODE == "server"
+    cfg = getConfigFile(force=True)
+    if cfg.get("RELAY", {}).get("MODE") == "server":
+        runRelayServer()
+        return
+
     main()
+
+
+if __name__ == "__main__":
+    cli()

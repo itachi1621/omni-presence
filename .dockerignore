@@ -28,8 +28,11 @@ flake.nix
 flake.lock
 installer.sh
 uninstall.sh
+install.bat
+uninstall.bat
 setup-deck-discord.sh
 setupwizard.py
 setupwizard.sh
 setupwizard.bat
 steam-presence.service
+CHANGELOG.md
