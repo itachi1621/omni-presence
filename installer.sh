@@ -19,6 +19,9 @@ if [ ! -f "$SCRIPT_DIR/config.json" ]; then
     echo "config.json not found. Launching setupwizard.py..."
     python3 "$SCRIPT_DIR/setupwizard.py"
   fi
+elif [ -f "$SCRIPT_DIR/setupwizard.py" ]; then
+  echo "Checking config.json for any new template options..."
+  python3 "$SCRIPT_DIR/setupwizard.py" --migrate
 fi
 
 if [ ! -f "$SCRIPT_DIR/config.json" ]; then

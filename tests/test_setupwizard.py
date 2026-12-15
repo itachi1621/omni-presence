@@ -133,6 +133,71 @@ class TestSetupWizard(unittest.TestCase):
                 on_disk = json.load(f)
             self.assertEqual(on_disk["USER_IDS"], "76561198845672697")
 
+    def test_migrate_legacy_config_adds_new_keys_and_preserves_values(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg_path = os.path.join(tmpdir, "config.json")
+            legacy = {
+                "STEAM_API_KEY": "MY_SECRET_KEY",
+                "USER_IDS": "76561198845672697",
+                "FETCH_STEAM_REVIEWS": True,
+                "CUSTOM_ICON": {
+                    "ENABLED": False,
+                    "URL": setupwizard.LEGACY_DEFAULT_ICON_URL,
+                    "TEXT": "Steam Presence on Discord",
+                },
+                "BLACKLIST": ["Private Game"],
+            }
+            with open(cfg_path, "w", encoding="utf-8") as f:
+                json.dump(legacy, f)
+
+            changed, changes = setupwizard.migrate_config(cfg_path)
+            self.assertTrue(changed)
+            self.assertIn("EMULATORS", changes)
+            self.assertIn("STEAM_STORE_REGION", changes)
+            self.assertIn("WHITELIST", changes)
+            self.assertTrue(os.path.exists(f"{cfg_path}.bak"))
+
+            with open(cfg_path, "r", encoding="utf-8") as f:
+                migrated = json.load(f)
+
+            # User values preserved
+            self.assertEqual(migrated["STEAM_API_KEY"], "MY_SECRET_KEY")
+            self.assertEqual(migrated["USER_IDS"], "76561198845672697")
+            self.assertTrue(migrated["FETCH_STEAM_REVIEWS"])
+            self.assertEqual(migrated["BLACKLIST"], ["Private Game"])
+            # New template keys added and legacy icon URL updated
+            self.assertTrue(migrated["EMULATORS"]["ENABLED"])
+            self.assertEqual(migrated["STEAM_STORE_REGION"], "us")
+            self.assertEqual(migrated["WHITELIST"], [])
+            self.assertEqual(migrated["LOCAL_GAMES"]["GAMES"], [])
+            self.assertEqual(migrated["CUSTOM_ICON"]["URL"], setupwizard.FORK_DEFAULT_ICON_URL)
+
+            # Re-running migrate is a no-op
+            changed2, changes2 = setupwizard.migrate_config(cfg_path)
+            self.assertFalse(changed2)
+            self.assertEqual(changes2, [])
+
+    def test_migrate_keeps_custom_icon_url_and_handles_bad_json(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg_path = os.path.join(tmpdir, "config.json")
+            custom = dict(setupwizard.CONFIG_TEMPLATE)
+            custom["CUSTOM_ICON"] = {
+                "ENABLED": True,
+                "URL": "https://example.com/my-custom-icon.png",
+                "TEXT": "Custom",
+            }
+            with open(cfg_path, "w", encoding="utf-8") as f:
+                json.dump(custom, f)
+
+            changed, _ = setupwizard.migrate_config(cfg_path)
+            self.assertFalse(changed)
+
+            # Malformed JSON should not crash or overwrite the file
+            with open(cfg_path, "w", encoding="utf-8") as f:
+                f.write("{invalid json")
+            changed_bad, _ = setupwizard.migrate_config(cfg_path)
+            self.assertFalse(changed_bad)
+
 
 if __name__ == "__main__":
     unittest.main()

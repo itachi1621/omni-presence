@@ -9,6 +9,8 @@ __pycache__/
 
 # Never bake user secrets or local cache into the image
 config.json
+config.json.bak
+config.json.tmp
 cookies.txt
 steam-cookies.txt
 data/

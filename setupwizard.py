@@ -21,6 +21,51 @@ STEAM_API_KEY_URL = "https://steamcommunity.com/dev/apikey"
 STEAM_PRIVACY_URL = "https://steamcommunity.com/my/edit/settings"
 SGDB_API_KEY_URL = "https://www.steamgriddb.com/profile/preferences/api"
 
+LEGACY_DEFAULT_ICON_URL = "https://raw.githubusercontent.com/JustTemmie/steam-presence/main/readmeimages/defaulticon.png"
+FORK_DEFAULT_ICON_URL = "https://raw.githubusercontent.com/itachi1621/steam-presence/main/readmeimages/defaulticon.png"
+
+CONFIG_TEMPLATE = {
+    "STEAM_API_KEY": "STEAM_API_KEY",
+    "USER_IDS": "USER_ID",
+    "DISCORD_APPLICATION_ID": "869994714093465680",
+    "FETCH_STEAM_RICH_PRESENCE": True,
+    "FETCH_STEAM_REVIEWS": False,
+    "ADD_STEAM_STORE_BUTTON": False,
+    "STEAM_STORE_REGION": "us",
+    "WEB_SCRAPE": False,
+    "COVER_ART": {
+        "STEAM_GRID_DB": {
+            "ENABLED": False,
+            "STEAM_GRID_API_KEY": "STEAM_GRID_API_KEY",
+        },
+        "USE_STEAM_STORE_FALLBACK": True,
+    },
+    "LOCAL_GAMES": {
+        "ENABLED": False,
+        "LOCAL_DISCORD_APPLICATION_ID": "1062648118375616594",
+        "GAMES": [],
+    },
+    "EMULATORS": {
+        "ENABLED": True,
+        "RETROARCH_UDP_ENABLED": True,
+        "RETROARCH_HOST": "127.0.0.1",
+        "RETROARCH_PORT": 55355,
+        "DETECT_STANDALONE_ROMS": True,
+    },
+    "GAME_OVERWRITE": {
+        "ENABLED": False,
+        "NAME": "Breath of the wild, now on steam!",
+        "SECONDS_SINCE_START": 0,
+    },
+    "CUSTOM_ICON": {
+        "ENABLED": False,
+        "URL": FORK_DEFAULT_ICON_URL,
+        "TEXT": "Steam Presence on Discord",
+    },
+    "BLACKLIST": [],
+    "WHITELIST": [],
+}
+
 
 def get_loginusers_paths():
     """Return candidate paths for Steam's local loginusers.vdf across OSes."""
@@ -191,6 +236,27 @@ def try_open_browser(url: str):
         print(f"  Open this URL in your browser: {url}")
 
 
+def _deep_merge(base: dict, patch: dict) -> dict:
+    merged = dict(base)
+    for k, v in patch.items():
+        if k in merged and isinstance(merged[k], dict) and isinstance(v, dict):
+            merged[k] = _deep_merge(merged[k], v)
+        else:
+            merged[k] = v
+    return merged
+
+
+def _find_missing_keys(template: dict, existing: dict, prefix: str = "") -> list:
+    missing = []
+    for k, v in template.items():
+        full_key = f"{prefix}.{k}" if prefix else k
+        if k not in existing:
+            missing.append(full_key)
+        elif isinstance(v, dict) and isinstance(existing[k], dict):
+            missing.extend(_find_missing_keys(v, existing[k], full_key))
+    return missing
+
+
 def write_config(updates: dict, config_path: str = CONFIG_PATH):
     """Merge updates into existing config.json (preserving other keys) and save."""
     existing = {}
@@ -203,20 +269,64 @@ def write_config(updates: dict, config_path: str = CONFIG_PATH):
         except (OSError, json.JSONDecodeError):
             existing = {}
 
-    def deep_merge(base, patch):
-        merged = dict(base)
-        for k, v in patch.items():
-            if k in merged and isinstance(merged[k], dict) and isinstance(v, dict):
-                merged[k] = deep_merge(merged[k], v)
-            else:
-                merged[k] = v
-        return merged
-
-    final_cfg = deep_merge(existing, updates)
-    with open(config_path, "w", encoding="utf-8") as f:
+    final_cfg = _deep_merge(existing, updates)
+    tmp_path = f"{config_path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(final_cfg, f, indent=4)
         f.write("\n")
+    os.replace(tmp_path, config_path)
     return final_cfg
+
+
+def migrate_config(config_path: str = CONFIG_PATH):
+    """Non-destructively add any missing keys from the latest config template.
+
+    Returns (changed: bool, added_keys: list). Preserves all existing user values.
+    """
+    if not exists(config_path):
+        return False, []
+
+    try:
+        with open(config_path, "r", encoding="utf-8") as f:
+            existing = json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        print(f"Warning: could not parse {config_path} for migration ({e}); leaving it untouched.")
+        return False, []
+
+    if not isinstance(existing, dict):
+        print(f"Warning: {config_path} is not a JSON object; leaving it untouched.")
+        return False, []
+
+    added_keys = _find_missing_keys(CONFIG_TEMPLATE, existing)
+    merged = _deep_merge(CONFIG_TEMPLATE, existing)
+
+    # Update untouched legacy upstream default icon URL to the fork URL
+    updated_legacy_icon = False
+    if merged.get("CUSTOM_ICON", {}).get("URL") == LEGACY_DEFAULT_ICON_URL:
+        merged["CUSTOM_ICON"]["URL"] = FORK_DEFAULT_ICON_URL
+        updated_legacy_icon = True
+
+    if not added_keys and not updated_legacy_icon:
+        return False, []
+
+    # Save a backup before rewriting
+    backup_path = f"{config_path}.bak"
+    try:
+        with open(config_path, "r", encoding="utf-8") as src, open(backup_path, "w", encoding="utf-8") as dst:
+            dst.write(src.read())
+    except OSError:
+        pass
+
+    tmp_path = f"{config_path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(merged, f, indent=4)
+        f.write("\n")
+    os.replace(tmp_path, config_path)
+
+    changes = list(added_keys)
+    if updated_legacy_icon:
+        changes.append("CUSTOM_ICON.URL (updated legacy default)")
+    return True, changes
 
 
 def prompt_steam_api_key(existing_key: str = "") -> str:
@@ -418,7 +528,15 @@ def run_wizard():
 
 if __name__ == "__main__":
     try:
-        run_wizard()
+        if "--migrate" in sys.argv[1:]:
+            changed, changes = migrate_config(CONFIG_PATH)
+            if changed:
+                print(f"Updated {CONFIG_PATH} with latest template options: {', '.join(changes)}")
+                print(f"A backup of your previous config was saved to {CONFIG_PATH}.bak")
+            else:
+                print(f"{CONFIG_PATH} already matches the latest config template.")
+        else:
+            run_wizard()
     except KeyboardInterrupt:
         print("\nSetup cancelled.")
         sys.exit(1)
