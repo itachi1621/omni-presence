@@ -16,6 +16,7 @@ import os
 import re
 import socket
 import sqlite3
+import struct
 import subprocess
 import inspect
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -61,6 +62,8 @@ GENERIC_ROM_DIRS = {
     "usrdir", "ps3_game", "sce_sys", "content", "code", "roms", "games",
     "ps3", "vita", "wiiu", "switch", "emulation",
 }
+
+PS3_TITLE_ID_RE = re.compile(r"\b([BCN][CLMP][AEHJKU][BCDMSX]\d{5})\b", re.IGNORECASE)
 
 EMULATOR_DISPLAY_NAMES = {
     "retroarch": "RetroArch",
@@ -864,6 +867,129 @@ def extractRomArg(cmdline: list):
     return None
 
 
+# --- RPCS3 (PS3) PARAM.SFO, Title-ID & GUI Detection ---
+def parseParamSfoTitle(sfo_path: str):
+    """Parse the official UTF-8 game TITLE from a PS3/PSP/Vita PARAM.SFO binary file."""
+    if not sfo_path or not exists(sfo_path):
+        return None
+    try:
+        with open(sfo_path, "rb") as f:
+            data = f.read(65536)
+    except OSError:
+        return None
+
+    if len(data) < 20 or data[:4] != b"\x00PSF":
+        return None
+
+    key_table_start, data_table_start, entry_count = struct.unpack_from("<III", data, 8)
+    for i in range(min(entry_count, 256)):
+        entry_off = 20 + i * 16
+        if entry_off + 16 > len(data):
+            break
+        key_off, _data_fmt, data_len, _data_max, data_off = struct.unpack_from("<HHIII", data, entry_off)
+        k_start = key_table_start + key_off
+        k_end = data.find(b"\x00", k_start)
+        if k_end == -1:
+            continue
+        key = data[k_start:k_end].decode("ascii", errors="ignore")
+        if key == "TITLE":
+            v_start = data_table_start + data_off
+            v_end = min(len(data), v_start + data_len)
+            raw_title = data[v_start:v_end].rstrip(b"\x00").decode("utf-8", errors="ignore")
+            cleaned = re.sub(r"[\r\n]+", " ", raw_title)
+            cleaned = re.sub(r"\s+", " ", cleaned).strip()
+            return cleaned or None
+    return None
+
+
+def _getRpcs3HddGameDirs():
+    home = expanduser("~")
+    if sys.platform == "darwin":
+        return [os.path.join(home, "Library", "Application Support", "rpcs3", "dev_hdd0", "game")]
+    if sys.platform == "win32":
+        appdata = os.environ.get("APPDATA", "")
+        return [os.path.join(appdata, "rpcs3", "dev_hdd0", "game")] if appdata else []
+    return [
+        os.path.join(home, ".config", "rpcs3", "dev_hdd0", "game"),
+        os.path.join(home, ".var", "app", "net.rpcs3.RPCS3", "config", "rpcs3", "dev_hdd0", "game"),
+        os.path.join(home, "Emulation", "storage", "rpcs3", "dev_hdd0", "game"),
+    ]
+
+
+def _findRpcs3ParamSfoForTitleId(title_id: str):
+    tid = title_id.upper()
+    for game_dir in _getRpcs3HddGameDirs():
+        candidate = os.path.join(game_dir, tid, "PARAM.SFO")
+        if exists(candidate):
+            return candidate
+    return None
+
+
+def _findParamSfoNearPath(path: str):
+    """Look for PARAM.SFO next to an EBOOT.BIN or its parent PS3_GAME/game directory."""
+    cur = dirname(path.rstrip("/\\"))
+    for _ in range(3):
+        if not cur:
+            break
+        for name in ("PARAM.SFO", "param.sfo"):
+            candidate = os.path.join(cur, name)
+            if exists(candidate):
+                return candidate
+        parent = dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    return None
+
+
+def resolveRpcs3Title(cmdline: list, proc=None):
+    """Resolve an active RPCS3 game title from EBOOT.BIN, Title ID CLI arg, or open files (GUI)."""
+    # 1. Check for EBOOT.BIN / PS3_GAME path or Title ID in command-line arguments
+    for arg in reversed(cmdline[1:]):
+        if not arg or arg.startswith("-"):
+            continue
+        sfo = _findParamSfoNearPath(arg)
+        if sfo:
+            title = parseParamSfoTitle(sfo)
+            if title:
+                return title
+        m = PS3_TITLE_ID_RE.search(arg)
+        if m:
+            sfo = _findRpcs3ParamSfoForTitleId(m.group(1))
+            if sfo:
+                title = parseParamSfoTitle(sfo)
+                if title:
+                    return title
+
+    # 2. GUI launch fallback: inspect open files for an active EBOOT.BIN or dev_hdd0/game/<TITLE_ID>
+    if proc is not None:
+        try:
+            open_files = proc.open_files() or []
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess, OSError):
+            open_files = []
+
+        for of in open_files:
+            fpath = getattr(of, "path", "") or ""
+            if not fpath:
+                continue
+            low = fpath.lower()
+            if "eboot.bin" in low or "ps3_game" in low or "dev_hdd0/game/" in low or "dev_hdd0\\game\\" in low:
+                sfo = _findParamSfoNearPath(fpath)
+                if sfo:
+                    title = parseParamSfoTitle(sfo)
+                    if title:
+                        return title
+                m = PS3_TITLE_ID_RE.search(fpath)
+                if m:
+                    sfo = _findRpcs3ParamSfoForTitleId(m.group(1))
+                    if sfo:
+                        title = parseParamSfoTitle(sfo)
+                        if title:
+                            return title
+
+    return None
+
+
 # --- Cover Art & Steam Data ---
 def getImageFromSGDB(loops=0):
     global coverImage
@@ -1394,16 +1520,37 @@ def getEmulatorPresence(emu_config, prev_game=""):
             except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
                 continue
 
-            if len(cmdline) < 2:
-                continue
-
-            if not matched_emu:
+            if not matched_emu and len(cmdline) >= 2:
                 for token in cmdline[:-1]:
                     matched_emu = matchEmulatorToken(token, watched)
                     if matched_emu:
                         break
 
             if not matched_emu:
+                continue
+
+            # RPCS3 special handling: supports installed PKG Title IDs, PARAM.SFO titles, and GUI launches
+            if matched_emu == "rpcs3":
+                rpcs3_title = resolveRpcs3Title(cmdline, proc)
+                if rpcs3_title:
+                    if prev_game != rpcs3_title:
+                        log(f"detected RPCS3 game: {rpcs3_title}")
+                    try:
+                        proc_start = int(proc.create_time() or time())
+                    except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                        proc_start = int(time())
+                    gameName = rpcs3_title
+                    gameRichPresence = "Playing on RPCS3"
+                    emuRawRomName = rpcs3_title
+                    emuSystemRepo = "Sony_-_PlayStation_3"
+                    startTime = proc_start
+                    isPlayingEmulator = True
+                    isPlayingLocalGame = True
+                    isPlayingSteamGame = False
+                    gameSteamID = 0
+                    return True
+
+            if len(cmdline) < 2:
                 continue
 
             rom_arg = extractRomArg(cmdline)

@@ -119,6 +119,59 @@ class TestRomAndEmulatorHelpers(unittest.TestCase):
                 "Mega Man Battle Network 5 - Team Protoman (USA).png",
             )
 
+    def test_rpcs3_param_sfo_and_resolution(self):
+        import struct
+
+        def make_param_sfo(entries: dict) -> bytes:
+            keys_blob = b""
+            data_blob = b""
+            index_entries = []
+            for k, v in entries.items():
+                k_bytes = k.encode("ascii") + b"\x00"
+                v_bytes = v.encode("utf-8") + b"\x00"
+                index_entries.append((len(keys_blob), 0x0204, len(v_bytes), len(v_bytes), len(data_blob)))
+                keys_blob += k_bytes
+                data_blob += v_bytes
+            key_table_start = 20 + 16 * len(index_entries)
+            # Align data table to 4 bytes
+            pad = (4 - (len(keys_blob) % 4)) % 4
+            keys_blob += b"\x00" * pad
+            data_table_start = key_table_start + len(keys_blob)
+            header = struct.pack("<4sIIII", b"\x00PSF", 0x00000101, key_table_start, data_table_start, len(index_entries))
+            table = b"".join(struct.pack("<HHIII", *e) for e in index_entries)
+            return header + table + keys_blob + data_blob
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            hdd_game = os.path.join(tmpdir, "dev_hdd0", "game")
+            pkg_dir = os.path.join(hdd_game, "NPUB30932")
+            os.makedirs(os.path.join(pkg_dir, "USRDIR"))
+            sfo_path = os.path.join(pkg_dir, "PARAM.SFO")
+            with open(sfo_path, "wb") as f:
+                f.write(make_param_sfo({"CATEGORY": "HG", "TITLE": "Persona 5\nUltimate Edition", "TITLE_ID": "NPUB30932"}))
+
+            self.assertEqual(main.parseParamSfoTitle(sfo_path), "Persona 5 Ultimate Edition")
+
+            with patch.object(main, "_getRpcs3HddGameDirs", return_value=[hdd_game]):
+                # 1. CLI Title-ID launch (e.g. ES-DE / SRM installed PKG)
+                self.assertEqual(
+                    main.resolveRpcs3Title(["rpcs3", "--no-gui", "NPUB30932"]),
+                    "Persona 5 Ultimate Edition",
+                )
+                # 2. EBOOT.BIN path inside dev_hdd0/game/<TITLE_ID>/USRDIR/
+                self.assertEqual(
+                    main.resolveRpcs3Title(["rpcs3", os.path.join(pkg_dir, "USRDIR", "EBOOT.BIN")]),
+                    "Persona 5 Ultimate Edition",
+                )
+                # 3. GUI launch (no CLI args, detected via open_files)
+                fake_of = MagicMock()
+                fake_of.path = os.path.join(pkg_dir, "USRDIR", "EBOOT.BIN")
+                fake_proc = MagicMock()
+                fake_proc.open_files.return_value = [fake_of]
+                self.assertEqual(
+                    main.resolveRpcs3Title(["rpcs3"], proc=fake_proc),
+                    "Persona 5 Ultimate Edition",
+                )
+
     def test_query_retroarch_udp(self):
         srv = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         srv.bind(("127.0.0.1", 0))

@@ -393,11 +393,11 @@ Emulator detection is **enabled by default** (`"EMULATORS": { "ENABLED": true }`
   flatpak override --user --nofilesystem=xdg-run/discord-ipc-0 org.libretro.RetroArch
   rmdir "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/discord-ipc-0" 2>/dev/null || true
   ```
-- **Standalone EmuDeck emulators:** Games launched via **ES-DE** or **Steam ROM Manager** are detected automatically for `PCSX2`, `Dolphin` (GameCube/Wii), `PrimeHack`, `DuckStation`, `PPSSPP`, `RPCS3` (disc/EBOOT), `Cemu`, `Azahar`, `Citra`, `Lime3DS`, `Ryujinx`, `Ryubing`, `Eden`, `Citron`, `Suyu`, `Yuzu`, `melonDS`, `mGBA`, `RMG`, `xemu`, `Xenia`, `Flycast`, `Vita3K`, `shadPS4`, and `ScummVM`.
+- **Standalone EmuDeck emulators:** Games launched via **ES-DE** or **Steam ROM Manager** are detected automatically for `PCSX2`, `Dolphin` (GameCube/Wii), `PrimeHack`, `DuckStation`, `PPSSPP`, `RPCS3` (disc dumps, installed PKG Title IDs, and GUI launches via `PARAM.SFO`), `Cemu`, `Azahar`, `Citra`, `Lime3DS`, `Ryujinx`, `Ryubing`, `Eden`, `Citron`, `Suyu`, `Yuzu`, `melonDS`, `mGBA`, `RMG`, `xemu`, `Xenia`, `Flycast`, `Vita3K`, `shadPS4`, and `ScummVM`.
 - **Artwork & caveats:**
   - Console boxart is fetched automatically from `libretro-thumbnails` (no API key needed) and cached in `data/icons.txt`. For Switch games or custom artwork, enable SteamGridDB under [Cover Art](#cover-art).
   - Process scanning (`DETECT_STANDALONE_ROMS`) requires `omni-presence` to run on the same device as the emulators.
-  - Opening a standalone emulator's GUI directly to pick a game, or launching installed PS3 PKGs / Vita3K games by Title ID without a ROM path, cannot be detected via `cmdline`.
+  - Opening most standalone emulators' GUIs directly to pick a game (aside from RPCS3 and RetroArch UDP), or launching Vita3K games by Title ID without a ROM path, cannot be detected via `cmdline`.
 
 #### Heroic Games Launcher & Lutris
 
