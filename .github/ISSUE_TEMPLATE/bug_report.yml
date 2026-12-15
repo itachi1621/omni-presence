@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug or problem with steam-presence
+description: Report a bug or problem with omni-presence
 title: "[Bug]: "
 labels: ["bug"]
 
@@ -51,5 +51,5 @@ body:
     id: logs
     attributes:
       label: Relevant Logs
-      description: Paste any relevant terminal output or `journalctl --user -u steam-presence.service -n 40` logs (remove any API keys if present).
+      description: Paste any relevant terminal output or `journalctl --user -u omni-presence.service -n 40` logs (remove any API keys if present).
       render: text

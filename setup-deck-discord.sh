@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SERVICE_NAME="steam-presence-discord.service"
+SERVICE_NAME="omni-presence-discord.service"
+LEGACY_SERVICE_NAME="steam-presence-discord.service"
 SERVICE_DIR="$HOME/.config/systemd/user"
 SERVICE_FILE="$SERVICE_DIR/$SERVICE_NAME"
 TMPFILES_DIR="$HOME/.config/user-tmpfiles.d"
-TMPFILES_CONF="$TMPFILES_DIR/steam-presence-vesktop-rpc.conf"
+TMPFILES_CONF="$TMPFILES_DIR/omni-presence-vesktop-rpc.conf"
+LEGACY_TMPFILES_CONF="$TMPFILES_DIR/steam-presence-vesktop-rpc.conf"
 WRAPPER_DIR="$HOME/.local/bin"
-WRAPPER_FILE="$WRAPPER_DIR/steam-presence-discord-launch"
+WRAPPER_FILE="$WRAPPER_DIR/omni-presence-discord-launch"
+LEGACY_WRAPPER_FILE="$WRAPPER_DIR/steam-presence-discord-launch"
 
 usage() {
   cat <<EOF
@@ -75,13 +78,17 @@ done
 
 if [ "$UNINSTALL" = true ]; then
   echo "Stopping and removing $SERVICE_NAME..."
-  systemctl --user stop "$SERVICE_NAME" 2>/dev/null || true
-  systemctl --user disable "$SERVICE_NAME" 2>/dev/null || true
-  rm -f "$SERVICE_FILE" "$WRAPPER_FILE"
+  for svc in "$SERVICE_NAME" "$LEGACY_SERVICE_NAME"; do
+    systemctl --user stop "$svc" 2>/dev/null || true
+    systemctl --user disable "$svc" 2>/dev/null || true
+    rm -f "$SERVICE_DIR/$svc"
+    systemctl --user reset-failed "$svc" 2>/dev/null || true
+  done
+  rm -f "$WRAPPER_FILE" "$LEGACY_WRAPPER_FILE"
 
-  if [ -f "$TMPFILES_CONF" ]; then
+  if [ -f "$TMPFILES_CONF" ] || [ -f "$LEGACY_TMPFILES_CONF" ]; then
     echo "Removing Flatpak Vesktop IPC tmpfiles bridge..."
-    rm -f "$TMPFILES_CONF"
+    rm -f "$TMPFILES_CONF" "$LEGACY_TMPFILES_CONF"
     IPC_PATH="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/discord-ipc-0"
     if [ -L "$IPC_PATH" ]; then
       rm -f "$IPC_PATH"
@@ -89,7 +96,6 @@ if [ "$UNINSTALL" = true ]; then
   fi
 
   systemctl --user daemon-reload
-  systemctl --user reset-failed "$SERVICE_NAME" 2>/dev/null || true
   echo "Removed $SERVICE_NAME."
   exit 0
 fi
@@ -288,11 +294,18 @@ else
 fi
 chmod +x "$WRAPPER_FILE"
 
+# Clean up legacy steam-presence-discord.service if upgrading
+if [ -f "$SERVICE_DIR/$LEGACY_SERVICE_NAME" ]; then
+  systemctl --user stop "$LEGACY_SERVICE_NAME" 2>/dev/null || true
+  systemctl --user disable "$LEGACY_SERVICE_NAME" 2>/dev/null || true
+  rm -f "$SERVICE_DIR/$LEGACY_SERVICE_NAME" "$LEGACY_WRAPPER_FILE" "$LEGACY_TMPFILES_CONF"
+fi
+
 mkdir -p "$SERVICE_DIR"
 
 cat > "$SERVICE_FILE" <<EOF
 [Unit]
-Description=Background $SELECTED_LABEL client for steam-presence
+Description=Background $SELECTED_LABEL client for omni-presence
 Documentation=https://github.com/itachi1621/omni-presence
 After=graphical-session.target network-online.target
 Wants=network-online.target

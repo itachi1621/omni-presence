@@ -25,7 +25,7 @@ BASE_DIR = dirname(abspath(__file__))
 # Guard against pythonw.exe on Windows where sys.stdout / sys.stderr can be None
 if sys.stdout is None or sys.stderr is None:
     os.makedirs(f"{BASE_DIR}/data", exist_ok=True)
-    _log_handle = open(f"{BASE_DIR}/data/steam-presence.log", "a", encoding="utf-8", buffering=1)
+    _log_handle = open(f"{BASE_DIR}/data/omni-presence.log", "a", encoding="utf-8", buffering=1)
     if sys.stdout is None:
         sys.stdout = _log_handle
     if sys.stderr is None:

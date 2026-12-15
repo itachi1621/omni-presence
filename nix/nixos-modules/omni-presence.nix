@@ -49,15 +49,15 @@ with lib; let
   });
 in {
   options.programs.steam.presence = {
-    enable = mkEnableOption "steam-presence";
+    enable = mkEnableOption "omni-presence";
     package = mkOption {
       type = types.package;
       default =
-        if pkgs ? steam-presence
-        then pkgs.steam-presence
-        else (pkgs.callPackage (builtins.toString ../pkgs/steam-presence) {src = pkgs.lib.cleanSource ../..;});
-      defaultText = literalExpression "pkgs.steam-presence (via overlay)";
-      description = "The steam-presence package to use.";
+        if pkgs ? omni-presence
+        then pkgs.omni-presence
+        else (pkgs.callPackage (builtins.toString ../pkgs/omni-presence) {src = pkgs.lib.cleanSource ../..;});
+      defaultText = literalExpression "pkgs.omni-presence (via overlay)";
+      description = "The omni-presence package to use.";
     };
     steamApiKey = mkOption {
       type = types.nullOr types.str;
@@ -220,31 +220,31 @@ in {
         message = "You must set programs.steam.presence.userIds";
       }
     ];
-    systemd.user.services.steam-presence = {
-      description = "Discord rich presence for Steam";
+    systemd.user.services.omni-presence = {
+      description = "Omni Presence - Discord rich presence for Steam, Emulators, and Launchers";
       after = ["network-online.target"];
       wantedBy = ["default.target"];
 
       serviceConfig = {
         Environment =
           [
-            "STEAM_PRESENCE_RUNTIME_DIR=%h/.local/state/steam-presence"
+            "OMNI_PRESENCE_RUNTIME_DIR=%h/.local/state/omni-presence"
           ]
           ++ (optional (cfg.steamApiKeyFile != null) "STEAM_API_KEY_FILE=${toString cfg.steamApiKeyFile}")
           ++ (optional (cfg.coverArt.steamGridDB.apiKeyFile != null) "STEAM_GRID_API_KEY_FILE=${toString cfg.coverArt.steamGridDB.apiKeyFile}");
-        WorkingDirectory = "%h/.local/state/steam-presence";
+        WorkingDirectory = "%h/.local/state/omni-presence";
 
-        ExecStart = "${cfg.package}/bin/steam-presence";
+        ExecStart = "${cfg.package}/bin/omni-presence";
 
         Restart = "on-failure";
         RestartSec = "10s";
       };
       preStart = ''
         set -euo pipefail
-        RUNTIME_DIR="''${STEAM_PRESENCE_RUNTIME_DIR:-$HOME/.local/state/steam-presence}"
+        RUNTIME_DIR="''${OMNI_PRESENCE_RUNTIME_DIR:-$HOME/.local/state/omni-presence}"
         ${pkgs.coreutils}/bin/mkdir -p "$RUNTIME_DIR"
         if [ ! -e "$RUNTIME_DIR/main.py" ]; then
-          ${pkgs.coreutils}/bin/cp -r ${cfg.package}/share/steam-presence/. "$RUNTIME_DIR/"
+          ${pkgs.coreutils}/bin/cp -r ${cfg.package}/share/omni-presence/. "$RUNTIME_DIR/"
         fi
         ${pkgs.coreutils}/bin/cp -Lf ${toString configBaseFile} "$RUNTIME_DIR/config.base.json"
         ${optionalString (cfg.cookiesFile != null) "${pkgs.coreutils}/bin/cp -Lf ${toString cfg.cookiesFile} \"$RUNTIME_DIR/cookies.txt\"\n"}

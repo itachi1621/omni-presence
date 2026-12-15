@@ -51,22 +51,24 @@ if not exist "%SCRIPT_DIR%\venv\Scripts\python.exe" (
 "%SCRIPT_DIR%\venv\Scripts\python.exe" -m pip install -r "%SCRIPT_DIR%\requirements.txt"
 
 echo Adding silent auto-start shortcut to Windows Startup folder...
-set "STARTUP_LNK=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\SteamPresence.lnk"
+set "STARTUP_LNK=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\OmniPresence.lnk"
+set "LEGACY_LNK=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\SteamPresence.lnk"
+if exist "%LEGACY_LNK%" del /f /q "%LEGACY_LNK%"
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ws = New-Object -ComObject WScript.Shell; " ^
   "$sc = $ws.CreateShortcut('%STARTUP_LNK%'); " ^
   "$sc.TargetPath = '%SCRIPT_DIR%\venv\Scripts\pythonw.exe'; " ^
   "$sc.Arguments = '\"%SCRIPT_DIR%\main.py\"'; " ^
   "$sc.WorkingDirectory = '%SCRIPT_DIR%'; " ^
-  "$sc.Description = 'Steam Presence for Discord'; " ^
+  "$sc.Description = 'Omni Presence for Discord'; " ^
   "$sc.Save()"
 
-echo Starting Steam Presence silently in the background...
+echo Starting Omni Presence silently in the background...
 start "" /D "%SCRIPT_DIR%" "%SCRIPT_DIR%\venv\Scripts\pythonw.exe" "%SCRIPT_DIR%\main.py"
 
 echo.
-echo Done! Steam Presence is now running in the background and will start automatically on login.
-echo Logs are written to: %SCRIPT_DIR%\data\steam-presence.log
+echo Done! Omni Presence is now running in the background and will start automatically on login.
+echo Logs are written to: %SCRIPT_DIR%\data\omni-presence.log
 echo To check health anytime: "%SCRIPT_DIR%\venv\Scripts\python.exe" "%SCRIPT_DIR%\main.py" --doctor
 echo To uninstall later, run uninstall.bat.
 echo.

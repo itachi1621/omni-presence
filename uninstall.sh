@@ -9,7 +9,7 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-echo "This will stop and remove the steam-presence background service and delete:"
+echo "This will stop and remove the omni-presence background service and delete:"
 echo "  $SCRIPT_DIR/venv"
 echo "(Your config.json and data/ folder will be kept.)"
 read -r -p "Press Enter to continue or Ctrl+C to cancel..."
@@ -17,20 +17,21 @@ echo ""
 
 if [[ "$OSTYPE" == "linux-gnu"* || "$OSTYPE" == "linux" ]]; then
   echo "Stopping and removing systemd user service..."
-  SERVICE_FILE="$HOME/.config/systemd/user/steam-presence.service"
-
-  systemctl --user stop steam-presence.service 2>/dev/null || true
-  systemctl --user disable steam-presence.service 2>/dev/null || true
-  rm -f "$SERVICE_FILE"
+  for svc in "omni-presence.service" "steam-presence.service"; do
+    SERVICE_FILE="$HOME/.config/systemd/user/$svc"
+    systemctl --user stop "$svc" 2>/dev/null || true
+    systemctl --user disable "$svc" 2>/dev/null || true
+    rm -f "$SERVICE_FILE"
+    systemctl --user reset-failed "$svc" 2>/dev/null || true
+  done
   systemctl --user daemon-reload
-  systemctl --user reset-failed steam-presence.service 2>/dev/null || true
 
 elif [[ "$OSTYPE" == "darwin"* ]]; then
   echo "Stopping and removing macOS LaunchAgent..."
   PLIST_DIR="$HOME/Library/LaunchAgents"
 
-  # Remove both the fork plist and legacy upstream plist if present
-  for label in "com.github.itachi1621.steam-presence.plist" "com.github.justtemmie.steam-presence.plist"; do
+  # Remove current and legacy plists if present
+  for label in "com.github.itachi1621.omni-presence.plist" "com.github.itachi1621.steam-presence.plist" "com.github.justtemmie.steam-presence.plist"; do
     PLIST="$PLIST_DIR/$label"
     if [ -f "$PLIST" ]; then
       launchctl unload "$PLIST" 2>/dev/null || true
@@ -38,8 +39,9 @@ elif [[ "$OSTYPE" == "darwin"* ]]; then
     fi
   done
 
-  # Clean up legacy wrapper script and macOS log files if present
-  rm -f "$SCRIPT_DIR/steam-presence"
+  # Clean up wrapper scripts and macOS log files if present
+  rm -f "$SCRIPT_DIR/omni-presence" "$SCRIPT_DIR/steam-presence"
+  rm -f "$SCRIPT_DIR/omni-presence.log" "$SCRIPT_DIR/omni-presence-error.log"
   rm -f "$SCRIPT_DIR/steam-presence.log" "$SCRIPT_DIR/steam-presence-error.log"
 
 else

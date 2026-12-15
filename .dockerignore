@@ -34,5 +34,5 @@ setup-deck-discord.sh
 setupwizard.py
 setupwizard.sh
 setupwizard.bat
-steam-presence.service
+omni-presence.service
 CHANGELOG.md

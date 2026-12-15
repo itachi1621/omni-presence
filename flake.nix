@@ -1,5 +1,5 @@
 {
-  description = "A Nix flake for steam-presence";
+  description = "A Nix flake for omni-presence";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -15,31 +15,31 @@
     flake-utils.lib.eachDefaultSystem (system: let
       pkgs = import nixpkgs {inherit system;};
 
-      steam-presence-src = pkgs.lib.cleanSource ./.;
+      omni-presence-src = pkgs.lib.cleanSource ./.;
 
-      steam-presence-pkg = pkgs.callPackage ./nix/pkgs/steam-presence {
-        src = steam-presence-src;
+      omni-presence-pkg = pkgs.callPackage ./nix/pkgs/omni-presence {
+        src = omni-presence-src;
       };
     in {
       packages = {
-        steam-presence = steam-presence-pkg;
-        default = steam-presence-pkg;
+        omni-presence = omni-presence-pkg;
+        default = omni-presence-pkg;
       };
 
       apps = {
-        steam-presence = {
+        omni-presence = {
           type = "app";
-          program = "${steam-presence-pkg}/bin/steam-presence";
+          program = "${omni-presence-pkg}/bin/omni-presence";
         };
         default = {
           type = "app";
-          program = "${steam-presence-pkg}/bin/steam-presence";
+          program = "${omni-presence-pkg}/bin/omni-presence";
         };
       };
     })
     // {
       nixosModules = {
-        steam-presence = import ./nix/nixos-modules/steam-presence.nix;
+        omni-presence = import ./nix/nixos-modules/omni-presence.nix;
       };
     };
 }

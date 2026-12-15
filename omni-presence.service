@@ -1,16 +1,16 @@
-# This is a Systemd service file for steam-presence!
-# Using this, you can have steam-presence automatically start on Steam Deck,
+# This is a Systemd service file for omni-presence!
+# Using this, you can have omni-presence automatically start on Steam Deck,
 # even if you're using the Steam Deck in Gaming mode.
 
 # Systemd is a "system manager".  After the low-level OS starts up, Systemd is
 # responsible for running the programs that do things like connect you to the
 # network, start Bluetooth, and launch Steam.  It's also possible to have
-# Systemd handle other things, like automatically launching steam-presence!
+# Systemd handle other things, like automatically launching omni-presence!
 
 # This file contains the information that Systemd needs to know how to
-# launch steam-presence.  HOWEVER, Systemd is not smart enough to automatically
-# configure steam-presence.  So, before you can use this, you have to get
-# steam-presence working first.
+# launch omni-presence.  HOWEVER, Systemd is not smart enough to automatically
+# configure omni-presence.  So, before you can use this, you have to get
+# omni-presence working first.
 
 # WARNING: This is for advanced users only!  We can't really help you if things
 # go weird, because it is really hard to provide remote support.  Happily, none
@@ -30,23 +30,23 @@
 #   any logo in the Steam library, but that's OK.
 # * Minimize both Discord and Steam.  Don't exit them, just minimize them.
 #
-# PART 2: Get and configure steam-presence
+# PART 2: Get and configure omni-presence
 # * Launch the Konsole app to get a terminal.
-# * You'll be in your home directory.  Clone steam-presence from GitHub:
+# * You'll be in your home directory.  Clone omni-presence from GitHub:
 #   > git clone https://github.com/itachi1621/omni-presence.git
 # * Go into the recently downloaded directory:
 #   > cd omni-presence
 # * Create a Python virtual environment in the `venv` directory:
 #   > python3 -m venv venv
-# * Update the venv and install steam-presence's required packages:
+# * Update the venv and install omni-presence's required packages:
 #   > ./venv/bin/python -m pip install --upgrade pip wheel
 #   > ./venv/bin/python -m pip install -r requirements.txt
-# * Copy exampleconfig.json to config.json and edit it, as per the README.
-# * Run steam-presence:
+# * Run `./setupwizard.sh` (or copy exampleconfig.json to config.json and edit it).
+# * Run omni-presence:
 #   > ./venv/bin/python ./main.py
 #   If everything is configured correctly, you should eventually be told
 #   "everything is ready!".
-#   Press Control-C to exit steam-presence.
+#   Press Control-C to exit omni-presence.
 #
 # PART 3: Enable auto-start
 # (Tip: `./installer.sh` automates Parts 2 & 3, including setting up the venv
@@ -54,17 +54,17 @@
 # * In the Konsole (the terminal), create the Systemd user directory if needed
 #   and copy this file where Systemd looks for user service files:
 #   > mkdir -p ~/.config/systemd/user
-#   > cp steam-presence.service ~/.config/systemd/user/steam-presence.service
-#   (If you installed steam-presence somewhere other than `/home/deck/steam-presence`,
-#    edit the paths in `~/.config/systemd/user/steam-presence.service`.)
-# * Reload Systemd, so that it becomes aware of steam-presence:
+#   > cp omni-presence.service ~/.config/systemd/user/omni-presence.service
+#   (If you installed omni-presence somewhere other than `/home/deck/omni-presence`,
+#    edit the paths in `~/.config/systemd/user/omni-presence.service`.)
+# * Reload Systemd, so that it becomes aware of omni-presence:
 #   > systemctl --user daemon-reload
-# * Enable steam-presence, so that it will start automatically when the Steam
+# * Enable omni-presence, so that it will start automatically when the Steam
 #   Deck is restarted, the --now argument makes it also start now:
-#   > systemctl --user enable --now steam-presence.service
-# * Check on the status of steam-presence, to see if it started OK:
-#   > systemctl --user status steam-presence
-#   Systemd should tell you that steam-presence is running, and at the end
+#   > systemctl --user enable --now omni-presence.service
+# * Check on the status of omni-presence, to see if it started OK:
+#   > systemctl --user status omni-presence
+#   Systemd should tell you that omni-presence is running, and at the end
 #   of the output, you should see the "everything is ready!" message.
 #   If the text goes off the right side of the screen, make the Konsole window
 #   larger and run the command again.
@@ -77,24 +77,24 @@
 # * Once Steam Deck is rebooted, go to the Library, and launch Discord.
 # * Once Discord is running, press the STEAM button, go to the Library,
 #   and lanch an actual game.
-#   NOTE: It's important that you leave Discord running!  steam-presence
+#   NOTE: It's important that you leave Discord running!  omni-presence
 #   uses Discord (which runs in the background) to relay status updates.
 # * Wait about a minute, and then go to Discord on another device (like your
 #   phone).  You should see that Discord is now showing the game you are
 #   playing!
 
 # Hopefully all of that worked!  Just remember:
-# * steam-presence will run in the background any time the Deck starts.
+# * omni-presence will run in the background any time the Deck starts.
 #   If you want to reduce battery consumption, you can disable it by going to Desktop mode,
 #   launching the Konsole app, and running these two commands:
-#   > systemctl --user stop steam-presence
-#   > systemctl --user disable steam-presence
-#   That will stop steam-presence, *and* keep it from starting again.
+#   > systemctl --user stop omni-presence
+#   > systemctl --user disable omni-presence
+#   That will stop omni-presence, *and* keep it from starting again.
 #
-# * steam-presence needs Discord running in the background.
+# * omni-presence needs Discord running in the background (or use LAN Relay mode).
 #
 # * Always launch Discord *before* you launch a game.  That gives
-#   steam-presence time to wake up; also, when you've got multiple "games"
+#   omni-presence time to wake up; also, when you've got multiple "games"
 #   running, Steam only says that you're "playing" the most recently-launched
 #   game.  So, if you launch Discord second, then Steam will tell everyone
 #   that you are "playing Discord".
@@ -103,40 +103,40 @@
 # The rest of this file is the actual contents of the Systemd service file.
 
 [Unit]
-# This is just basic information about what steam-presence is.
+# This is just basic information about what omni-presence is.
 Description=Omni Presence - Discord rich presence for Steam, Emulators, and Launchers
 Documentation=https://github.com/itachi1621/omni-presence
 # Wait until the user's graphical session is ready before starting.
 After=graphical-session.target
 
 [Service]
-# This tells Systemd that steam-presence is a simple service:
+# This tells Systemd that omni-presence is a simple service:
 # When launched, the Python process stays running until the service exits.
 Type=simple
 
-# CHANGEME: The install directory and full command used to launch steam-presence.
-# If you installed steam-presence somewhere other than `/home/deck/steam-presence`,
+# CHANGEME: The install directory and full command used to launch omni-presence.
+# If you installed omni-presence somewhere other than `/home/deck/omni-presence`,
 # update these paths below (or run `./installer.sh` to generate this file automatically).
-WorkingDirectory=/home/deck/steam-presence
-ExecStart=/home/deck/steam-presence/venv/bin/python -u /home/deck/steam-presence/main.py
+WorkingDirectory=/home/deck/omni-presence
+ExecStart=/home/deck/omni-presence/venv/bin/python -u /home/deck/omni-presence/main.py
 
-# This tells the OS to treat steam-presence as a lowest-priority program.
+# This tells the OS to treat omni-presence as a lowest-priority program.
 Nice=19
 
-# Prevent steam-presence from gaining any additional privileges.
+# Prevent omni-presence from gaining any additional privileges.
 NoNewPrivileges=true
 
-# When steam-presence is told to exit cleanly, Python exits with 130 (SIGINT /
+# When omni-presence is told to exit cleanly, Python exits with 130 (SIGINT /
 # KeyboardInterrupt) or 143 (SIGTERM).  This tells Systemd to treat both as
 # normal, expected exits rather than failures.
 SuccessExitStatus=130 143
 
-# If steam-presence crashes or exits unexpectedly (e.g. if Discord drops the
+# If omni-presence crashes or exits unexpectedly (e.g. if Discord drops the
 # connection), automatically restart it after 10 seconds.
 Restart=on-failure
 RestartSec=10
 
-# This section is used when you run `systemctl --user enable steam-presence`.
+# This section is used when you run `systemctl --user enable omni-presence`.
 [Install]
 # WantedBy tells Systemd "when this service is enabled, it should be an
 # optional requirement of X".

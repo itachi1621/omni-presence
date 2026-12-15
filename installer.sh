@@ -70,8 +70,16 @@ if [[ "$OSTYPE" == "linux-gnu"* || "$OSTYPE" == "linux" ]]; then
 
   echo "Configuring systemd user service for Linux..."
   SERVICE_DIR="$HOME/.config/systemd/user"
-  SERVICE_FILE="$SERVICE_DIR/steam-presence.service"
+  SERVICE_FILE="$SERVICE_DIR/omni-presence.service"
   mkdir -p "$SERVICE_DIR"
+
+  # Cleanly disable legacy steam-presence.service if upgrading from the old fork
+  if [ -f "$SERVICE_DIR/steam-presence.service" ]; then
+    echo "Stopping legacy steam-presence.service..."
+    systemctl --user stop steam-presence.service 2>/dev/null || true
+    systemctl --user disable steam-presence.service 2>/dev/null || true
+    rm -f "$SERVICE_DIR/steam-presence.service"
+  fi
 
   cat > "$SERVICE_FILE" <<EOF
 [Unit]
@@ -94,13 +102,13 @@ WantedBy=default.target
 EOF
 
   systemctl --user daemon-reload
-  systemctl --user enable --now steam-presence.service
-  systemctl --user restart steam-presence.service
+  systemctl --user enable --now omni-presence.service
+  systemctl --user restart omni-presence.service
 
   echo "Service installed and started. Check logs with:"
-  echo "  journalctl --user -u steam-presence.service -n 25 -f"
+  echo "  journalctl --user -u omni-presence.service -n 25 -f"
 
-  if [ -f /etc/os-release ] && grep -qi "steamos" /etc/os-release && [ ! -f "$SERVICE_DIR/steam-presence-discord.service" ]; then
+  if [ -f /etc/os-release ] && grep -qi "steamos" /etc/os-release && [ ! -f "$SERVICE_DIR/omni-presence-discord.service" ]; then
     echo ""
     echo "SteamOS detected! To run Vesktop or Discord automatically in Gaming Mode, run:"
     echo "  ./setup-deck-discord.sh"
@@ -109,7 +117,7 @@ EOF
 elif [[ "$OSTYPE" == "darwin"* ]]; then
   echo "Configuring launchd agent for macOS..."
   PLIST_DIR="$HOME/Library/LaunchAgents"
-  PLIST="$PLIST_DIR/com.github.itachi1621.steam-presence.plist"
+  PLIST="$PLIST_DIR/com.github.itachi1621.omni-presence.plist"
   mkdir -p "$PLIST_DIR"
 
   cat > "$PLIST" <<EOF
@@ -118,7 +126,7 @@ elif [[ "$OSTYPE" == "darwin"* ]]; then
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.github.itachi1621.steam-presence</string>
+    <string>com.github.itachi1621.omni-presence</string>
     <key>WorkingDirectory</key>
     <string>${SCRIPT_DIR}</string>
     <key>ProgramArguments</key>
@@ -135,9 +143,9 @@ elif [[ "$OSTYPE" == "darwin"* ]]; then
         <false/>
     </dict>
     <key>StandardOutPath</key>
-    <string>${SCRIPT_DIR}/steam-presence.log</string>
+    <string>${SCRIPT_DIR}/omni-presence.log</string>
     <key>StandardErrorPath</key>
-    <string>${SCRIPT_DIR}/steam-presence-error.log</string>
+    <string>${SCRIPT_DIR}/omni-presence-error.log</string>
 </dict>
 </plist>
 EOF

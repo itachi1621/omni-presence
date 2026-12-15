@@ -8,7 +8,7 @@ body:
     id: summary
     attributes:
       label: Feature Summary
-      description: What would you like steam-presence to do?
+      description: What would you like omni-presence to do?
     validations:
       required: true
 

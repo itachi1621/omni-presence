@@ -42,19 +42,19 @@ in
     ];
     installPhase = ''
       runHook preInstall
-      mkdir -p $out/share/steam-presence
-      cp -r ./* $out/share/steam-presence
+      mkdir -p $out/share/omni-presence
+      cp -r ./* $out/share/omni-presence
 
       mkdir -p $out/bin
-      cat > $out/bin/steam-presence <<EOF
+      cat > $out/bin/omni-presence <<EOF
       #!${bash}/bin/bash
       set -eo pipefail
 
       # Determine runtime directory (env overrides default)
-      RUNTIME_DIR="\''${STEAM_PRESENCE_RUNTIME_DIR:-$HOME/.local/state/steam-presence}"
+      RUNTIME_DIR="\''${OMNI_PRESENCE_RUNTIME_DIR:-$HOME/.local/state/omni-presence}"
 
       # Store app dir (where upstream sources live)
-      STORE_APP_DIR="$out/share/steam-presence"
+      STORE_APP_DIR="$out/share/omni-presence"
 
       # Ensure runtime dir exists and seed it if main.py is missing
       if [ ! -f "\$RUNTIME_DIR/main.py" ]; then
@@ -65,7 +65,7 @@ in
       cd "\$RUNTIME_DIR"
       exec ${pythonEnv}/bin/python "main.py"
       EOF
-      chmod +x $out/bin/steam-presence
+      chmod +x $out/bin/omni-presence
 
       runHook postInstall
     '';
@@ -74,7 +74,7 @@ in
       homepage = "https://github.com/itachi1621/omni-presence";
       license = licenses.mit;
       maintainers = with maintainers; [];
-      mainProgram = "steam-presence";
+      mainProgram = "omni-presence";
       platforms = platforms.linux;
     };
   }

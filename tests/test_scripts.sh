@@ -45,16 +45,16 @@ HOME="$T1/home" XDG_RUNTIME_DIR="$T1/run" PATH="$T1/bin" \
   "$REPO_ROOT/setup-deck-discord.sh" --vesktop >/dev/null
 
 test ! -d "$T1/run/discord-ipc-0"
-grep -q "dev.vencord.Vesktop/xdg-run/discord-ipc-0" "$T1/home/.config/user-tmpfiles.d/steam-presence-vesktop-rpc.conf"
-bash -n "$T1/home/.local/bin/steam-presence-discord-launch"
-grep -q "ExecStart=$T1/home/.local/bin/steam-presence-discord-launch" "$T1/home/.config/systemd/user/steam-presence-discord.service"
+grep -q "dev.vencord.Vesktop/xdg-run/discord-ipc-0" "$T1/home/.config/user-tmpfiles.d/omni-presence-vesktop-rpc.conf"
+bash -n "$T1/home/.local/bin/omni-presence-discord-launch"
+grep -q "ExecStart=$T1/home/.local/bin/omni-presence-discord-launch" "$T1/home/.config/systemd/user/omni-presence-discord.service"
 
 HOME="$T1/home" XDG_RUNTIME_DIR="$T1/run" PATH="$T1/bin" \
   "$REPO_ROOT/setup-deck-discord.sh" --uninstall >/dev/null
 
-test ! -f "$T1/home/.config/systemd/user/steam-presence-discord.service"
-test ! -f "$T1/home/.local/bin/steam-presence-discord-launch"
-test ! -f "$T1/home/.config/user-tmpfiles.d/steam-presence-vesktop-rpc.conf"
+test ! -f "$T1/home/.config/systemd/user/omni-presence-discord.service"
+test ! -f "$T1/home/.local/bin/omni-presence-discord-launch"
+test ! -f "$T1/home/.config/user-tmpfiles.d/omni-presence-vesktop-rpc.conf"
 echo "  OK: Flatpak Vesktop + RetroArch + uninstall"
 
 # --- Test 2: Vesktop AppImage detection + dynamic auto-update swap + uninstall ---
@@ -87,8 +87,8 @@ touch -d "2026-01-01" "$T2/home/Downloads/Vesktop-1.5.5.AppImage"
 HOME="$T2/home" XDG_RUNTIME_DIR="$T2/run" PATH="$T2/bin" \
   "$REPO_ROOT/setup-deck-discord.sh" --vesktop >/dev/null
 
-test ! -f "$T2/home/.config/user-tmpfiles.d/steam-presence-vesktop-rpc.conf"
-OUT1="$(HOME="$T2/home" DISPLAY=":0" PATH="$T2/bin" "$T2/home/.local/bin/steam-presence-discord-launch")"
+test ! -f "$T2/home/.config/user-tmpfiles.d/omni-presence-vesktop-rpc.conf"
+OUT1="$(HOME="$T2/home" DISPLAY=":0" PATH="$T2/bin" "$T2/home/.local/bin/omni-presence-discord-launch")"
 test "$OUT1" = "V155:--start-minimized"
 
 cat > "$T2/home/Applications/Vesktop-1.5.6.AppImage" <<'EOF'
@@ -97,15 +97,15 @@ echo "V156:$*"
 EOF
 touch -d "2026-06-01" "$T2/home/Applications/Vesktop-1.5.6.AppImage"
 
-OUT2="$(HOME="$T2/home" DISPLAY=":0" PATH="$T2/bin" "$T2/home/.local/bin/steam-presence-discord-launch")"
+OUT2="$(HOME="$T2/home" DISPLAY=":0" PATH="$T2/bin" "$T2/home/.local/bin/omni-presence-discord-launch")"
 test "$OUT2" = "V156:--start-minimized"
 test -x "$T2/home/Applications/Vesktop-1.5.6.AppImage"
 
 HOME="$T2/home" XDG_RUNTIME_DIR="$T2/run" PATH="$T2/bin" \
   "$REPO_ROOT/setup-deck-discord.sh" --uninstall >/dev/null
 
-test ! -f "$T2/home/.local/bin/steam-presence-discord-launch"
-test ! -f "$T2/home/.config/systemd/user/steam-presence-discord.service"
+test ! -f "$T2/home/.local/bin/omni-presence-discord-launch"
+test ! -f "$T2/home/.config/systemd/user/omni-presence-discord.service"
 echo "  OK: Vesktop AppImage dynamic resolution + uninstall"
 
 echo "All shell script tests passed!"

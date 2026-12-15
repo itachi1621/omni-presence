@@ -64,7 +64,7 @@ This fork builds on [JustTemmie/steam-presence](https://github.com/JustTemmie/st
 | 📂 **Smarter File Reading** | Tracks modification timestamps (`mtime`) so `config.json` and `data/customGameIDs.json` are only re-read from disk when they actually change. |
 | 🌍 **Localized Steam Store Pricing** | Supports `STEAM_STORE_REGION` (e.g. `us`, `gb`, `eu`, `ca`, `jp`) for the Steam store button, showing live discounts while ignoring `0%` discounts. |
 | 🧙 **Interactive Setup Wizard (`setupwizard.py`)** | Auto-detects your local Steam account (`loginusers.vdf`), resolves Steam profile URLs/vanity names, opens the API key page, validates your key & profile visibility live, and writes `config.json` automatically. |
-| 🐳 **Docker & Service Recovery** | Includes `Dockerfile` + `docker-compose.yml` for Linux hosts, plus `Restart=on-failure` (`RestartSec=10`) in `steam-presence.service` and `installer.sh`. |
+| 🐳 **Docker & Service Recovery** | Includes `Dockerfile` + `docker-compose.yml` for Linux hosts, plus `Restart=on-failure` (`RestartSec=10`) in `omni-presence.service` and `installer.sh`. |
 
 ---
 
@@ -123,13 +123,13 @@ Discord's built-in game detection often struggles on **Linux** (games running th
 ```mermaid
 flowchart LR
     A["🎮 Steam Deck / Gaming PC<br/>(Launches Game)"] --> B["☁️ Steam Web API"]
-    B -->|"Polled every 30s"| C["🐍 steam-presence<br/>(PC / Mac / Server / Deck)"]
+    B -->|"Adaptive poll"| C["🐍 omni-presence<br/>(PC / Mac / Server / Deck)"]
     C -->|"Local Discord RPC"| D["💬 Discord Client"]
     D --> E["👀 Friends see your<br/>Rich Presence"]
 ```
 
 > [!NOTE]
-> Discord RPC requires a running Discord desktop client on the **same machine** where `steam-presence` runs. If you run `steam-presence` directly on a Steam Deck, Discord must remain open in the background; alternatively, run both `steam-presence` and Discord on another computer while gaming on your Deck.
+> Discord RPC requires a running Discord desktop client on the **same machine** where `omni-presence` runs (unless using [LAN Relay](#adaptive-polling--lan-relay)). If you run `omni-presence` directly on a Steam Deck, Discord or Vesktop must remain open in the background; alternatively, use LAN Relay or run both `omni-presence` and Discord on another computer while gaming on your Deck.
 
 ---
 
@@ -206,7 +206,7 @@ When everything is configured properly, you will see `everything is ready!` in t
 
 ## ⚙️ Configuration
 
-`steam-presence` watches `config.json` for changes and reloads automatically with no restart required. You only need to include keys you want to change from the defaults.
+`omni-presence` watches `config.json` for changes and reloads automatically with no restart required. You only need to include keys you want to change from the defaults.
 
 <details>
 <summary><strong>View full <code>config.json</code> with all defaults</strong></summary>
@@ -396,7 +396,7 @@ Emulator detection is **enabled by default** (`"EMULATORS": { "ENABLED": true }`
 - **Standalone EmuDeck emulators:** Games launched via **ES-DE** or **Steam ROM Manager** are detected automatically for `PCSX2`, `Dolphin` (GameCube/Wii), `PrimeHack`, `DuckStation`, `PPSSPP`, `RPCS3` (disc/EBOOT), `Cemu`, `Azahar`, `Citra`, `Lime3DS`, `Ryujinx`, `Ryubing`, `Eden`, `Citron`, `Suyu`, `Yuzu`, `melonDS`, `mGBA`, `RMG`, `xemu`, `Xenia`, `Flycast`, `Vita3K`, `shadPS4`, and `ScummVM`.
 - **Artwork & caveats:**
   - Console boxart is fetched automatically from `libretro-thumbnails` (no API key needed) and cached in `data/icons.txt`. For Switch games or custom artwork, enable SteamGridDB under [Cover Art](#cover-art).
-  - Process scanning (`DETECT_STANDALONE_ROMS`) requires `steam-presence` to run on the same device as the emulators.
+  - Process scanning (`DETECT_STANDALONE_ROMS`) requires `omni-presence` to run on the same device as the emulators.
   - Opening a standalone emulator's GUI directly to pick a game, or launching installed PS3 PKGs / Vita3K games by Title ID without a ROM path, cannot be detected via `cmdline`.
 
 #### Heroic Games Launcher & Lutris
@@ -505,7 +505,7 @@ Force a specific game name to appear on your Discord profile even when nothing i
 
 ### 5. Data & Cache Files (`data/`)
 
-On first run, `steam-presence` manages runtime caches and custom mappings inside `data/`:
+On first run, `omni-presence` manages runtime caches and custom mappings inside `data/`:
 
 | File | Purpose |
 | :--- | :--- |
@@ -546,7 +546,7 @@ A `Dockerfile` and `docker-compose.yml` are included, and multi-arch images (`li
 Double-click **`install.bat`** (or run it from Command Prompt). It will:
 1. Run `setupwizard.py` if `config.json` is missing (or migrate an existing `config.json` safely).
 2. Create a Python virtual environment and install `requirements.txt`.
-3. Add a silent `pythonw.exe` shortcut (`SteamPresence.lnk`) to your Windows Startup folder (no console window, no admin rights required) and start it immediately. Logs are saved to `data/steam-presence.log`.
+3. Add a silent `pythonw.exe` shortcut (`OmniPresence.lnk`) to your Windows Startup folder (no console window, no admin rights required) and start it immediately. Logs are saved to `data/omni-presence.log`.
 
 To stop and remove it later, double-click **`uninstall.bat`**.
 
@@ -568,12 +568,12 @@ To remove the background service and virtual environment later:
 
 ### Steam Deck / Gaming Mode
 
-- **A logged-in Discord client must be running in Gaming Mode:** SteamOS Gaming Mode (Gamescope) ignores `~/.config/autostart`, so Discord or Vesktop will not start automatically in the background. Without a running Discord client on the Deck, `steam-presence` will detect EmuDeck ROMs locally but fail with `Connection refused` on `discord-ipc-0`.
+- **A logged-in Discord client must be running in Gaming Mode:** SteamOS Gaming Mode (Gamescope) ignores `~/.config/autostart`, so Discord or Vesktop will not start automatically in the background. Without a running Discord client on the Deck, `omni-presence` will detect EmuDeck ROMs locally but fail with `Connection refused` on `discord-ipc-0`.
   - **Automatic setup (recommended):** Log in to **Vesktop** (recommended, lighter on battery/RAM) or **Discord** once in Desktop Mode, then run:
     ```sh
     ./setup-deck-discord.sh
     ```
-    This auto-detects Vesktop or Discord (Flatpak, native, or Vesktop AppImages in `~/Applications` / `~/Downloads` resolved dynamically across updates), sets up `steam-presence-discord.service` to run minimized in the background on boot (with display detection for Gamescope and the `user-tmpfiles.d` IPC socket bridge for Flatpak Vesktop), and applies the RetroArch Flatpak fix automatically. You can also pass `--vesktop`, `--discord`, or `--uninstall` to remove it later.
+    This auto-detects Vesktop or Discord (Flatpak, native, or Vesktop AppImages in `~/Applications` / `~/Downloads` resolved dynamically across updates), sets up `omni-presence-discord.service` to run minimized in the background on boot (with display detection for Gamescope and the `user-tmpfiles.d` IPC socket bridge for Flatpak Vesktop), and applies the RetroArch Flatpak fix automatically. You can also pass `--vesktop`, `--discord`, or `--uninstall` to remove it later.
   - **Manual alternative:** Add Discord or Vesktop as a non-Steam app in Steam and launch it before starting a game in Gaming Mode.
 - **RetroArch Flatpak conflict:** EmuDeck installs RetroArch via Flatpak (`org.libretro.RetroArch`), which breaks when Discord's IPC socket exists unless overridden. Both `./installer.sh` and `./setup-deck-discord.sh` fix this automatically, or you can apply it manually with:
   ```sh
@@ -584,14 +584,14 @@ To remove the background service and virtual environment later:
 
 ### Manual `systemd` Service (Linux / Steam Deck)
 
-See the step-by-step instructions inside [`steam-presence.service`](steam-presence.service). It includes automatic crash recovery (`Restart=on-failure`, `RestartSec=10`) and works in Steam Deck Gaming Mode as long as Discord is running in the background.
+See the step-by-step instructions inside [`omni-presence.service`](omni-presence.service). It includes automatic crash recovery (`Restart=on-failure`, `RestartSec=10`) and works in Steam Deck Gaming Mode as long as Discord is running in the background.
 
 ### Linux Without `systemd` (`cron` + `screen`)
 
-1. Create a `startup.sh` script (update `/home/USER/steam-presence` to match your path):
+1. Create a `startup.sh` script (update `/home/USER/omni-presence` to match your path):
    ```sh
    #!/bin/bash
-   screen -dmS steamPresence bash -c 'python3 /home/USER/steam-presence/main.py'
+   screen -dmS omniPresence bash -c 'python3 /home/USER/omni-presence/main.py'
    ```
 2. Make it executable:
    ```sh
@@ -610,7 +610,7 @@ If you use Nix flakes, this repository provides a package and a NixOS user servi
    ```nix
    {
      inputs = {
-       steam-presence = {
+       omni-presence = {
          url = "github:itachi1621/omni-presence";
          inputs.nixpkgs.follows = "nixpkgs";
        };
@@ -621,7 +621,7 @@ If you use Nix flakes, this repository provides a package and a NixOS user servi
 2. Enable the NixOS module:
    ```nix
    {
-     imports = [ inputs.steam-presence.nixosModules.steam-presence ];
+     imports = [ inputs.omni-presence.nixosModules.omni-presence ];
 
      programs.steam = {
        presence = {
@@ -635,7 +635,7 @@ If you use Nix flakes, this repository provides a package and a NixOS user servi
    }
    ```
 
-All available NixOS options are documented in [`nix/nixos-modules/steam-presence.nix`](nix/nixos-modules/steam-presence.nix).
+All available NixOS options are documented in [`nix/nixos-modules/omni-presence.nix`](nix/nixos-modules/omni-presence.nix).
 
 ---
 

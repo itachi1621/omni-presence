@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Interactive setup wizard to generate or update config.json for steam-presence.
+"""Interactive setup wizard to generate or update config.json for omni-presence.
 
 Uses only the Python standard library so it can run before venv/pip setup.
 """
@@ -181,7 +181,7 @@ def has_gui_display() -> bool:
 
 
 def _http_get_json(url: str, timeout: int = 10):
-    req = urllib.request.Request(url, headers={"User-Agent": "steam-presence-setup/2.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "omni-presence-setup/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8"))
