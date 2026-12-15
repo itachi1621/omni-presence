@@ -1,6 +1,6 @@
 <div align="center">
 
-![Steam Presence Banner](https://user-images.githubusercontent.com/47639983/212717243-8325d457-5eb3-4948-ab45-865a763445c3.png)
+![Steam Presence Banner](readmeimages/banner.png)
 
 # Steam Presence
 
@@ -37,6 +37,12 @@
   <a href="#-run-on-startup--docker">Auto-Start & Docker</a> •
   <a href="#-credits--license">Credits</a>
 </p>
+
+<br />
+
+![Retro to Modern Discord Rich Presence Progression](readmeimages/progression.gif)
+
+*From RetroArch handhelds and EmuDeck classics to modern Steam titles, automatically synced to Discord.*
 
 </div>
 
