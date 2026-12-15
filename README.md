@@ -327,7 +327,7 @@ When everything is configured properly, you will see `everything is ready!` in t
 
 `USER_IDS` expects your **17-digit SteamID64** (not your vanity URL or display name).
 
-The quickest way to look it up is via [SteamDB Calculator](https://steamdb.info/calculator/): paste your profile URL and copy the ID from the resulting page URL:
+The quickest way to look it up manually is via [SteamDB Calculator](https://steamdb.info/calculator/): paste your profile URL and copy the **SteamID** row (or just run `./setupwizard.sh` to auto-detect it):
 
 ![Finding your SteamID64 with SteamDB](readmeimages/steamDB.png)
 
