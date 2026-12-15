@@ -75,8 +75,8 @@ if [[ "$OSTYPE" == "linux-gnu"* || "$OSTYPE" == "linux" ]]; then
 
   cat > "$SERVICE_FILE" <<EOF
 [Unit]
-Description=Discord rich presence from Steam on Linux
-Documentation=https://github.com/itachi1621/steam-presence
+Description=Omni Presence - Discord rich presence for Steam, Emulators, and Launchers
+Documentation=https://github.com/itachi1621/omni-presence
 After=graphical-session.target
 
 [Service]

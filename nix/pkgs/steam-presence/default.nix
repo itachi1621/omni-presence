@@ -33,8 +33,8 @@
   ]);
 in
   stdenv.mkDerivation {
-    pname = "steam-presence";
-    version = "2.2.0";
+    pname = "omni-presence";
+    version = "1.0.0";
 
     inherit src;
     nativeBuildInputs = [
@@ -70,8 +70,8 @@ in
       runHook postInstall
     '';
     meta = with lib; {
-      description = "A simple script to fetch a Steam user's current game and related info, and display it as a Discord rich presence";
-      homepage = "https://github.com/itachi1621/steam-presence";
+      description = "All-in-one Discord Rich Presence for Steam, Steam Deck, RetroArch, EmuDeck, Heroic, and Lutris";
+      homepage = "https://github.com/itachi1621/omni-presence";
       license = licenses.mit;
       maintainers = with maintainers; [];
       mainProgram = "steam-presence";

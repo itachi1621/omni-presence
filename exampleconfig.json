@@ -64,8 +64,8 @@
 
     "CUSTOM_ICON": {
         "ENABLED": false,
-        "URL": "https://raw.githubusercontent.com/itachi1621/steam-presence/main/readmeimages/defaulticon.png",
-        "TEXT": "Steam Presence on Discord"
+        "URL": "https://raw.githubusercontent.com/itachi1621/omni-presence/main/readmeimages/defaulticon.png",
+        "TEXT": "Omni Presence on Discord"
     },
 
     "BLACKLIST": [

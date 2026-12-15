@@ -1,8 +1,8 @@
 services:
-  steam-presence:
+  omni-presence:
     build: .
-    image: steam-presence:local
-    container_name: steam-presence
+    image: omni-presence:local
+    container_name: omni-presence
     restart: unless-stopped
 
     # Run as your host user so Discord IPC socket permissions and data/ file ownership match.

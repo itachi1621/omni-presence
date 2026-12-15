@@ -22,7 +22,7 @@ STEAM_PRIVACY_URL = "https://steamcommunity.com/my/edit/settings"
 SGDB_API_KEY_URL = "https://www.steamgriddb.com/profile/preferences/api"
 
 LEGACY_DEFAULT_ICON_URL = "https://raw.githubusercontent.com/JustTemmie/steam-presence/main/readmeimages/defaulticon.png"
-FORK_DEFAULT_ICON_URL = "https://raw.githubusercontent.com/itachi1621/steam-presence/main/readmeimages/defaulticon.png"
+FORK_DEFAULT_ICON_URL = "https://raw.githubusercontent.com/itachi1621/omni-presence/main/readmeimages/defaulticon.png"
 
 CONFIG_TEMPLATE = {
     "STEAM_API_KEY": "STEAM_API_KEY",
@@ -438,7 +438,7 @@ def prompt_steam_user_ids(api_key: str) -> list:
 
 def run_wizard():
     print("==========================================================")
-    print("  Steam Presence Setup Wizard")
+    print("  Omni Presence Setup Wizard")
     print("==========================================================")
 
     existing_cfg = {}

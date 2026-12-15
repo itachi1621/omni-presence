@@ -1,28 +1,28 @@
 <div align="center">
 
-![Steam Presence Banner](readmeimages/banner.png)
+![Omni Presence Banner](readmeimages/banner.png)
 
-# Steam Presence
+# Omni Presence
 
-**Fetch your current Steam game, RetroArch/EmuDeck ROMs, rich presence, reviews, and local apps, and display them as Discord Rich Presence.**
+**All-in-one Discord Rich Presence for Steam, Steam Deck, RetroArch, EmuDeck, Heroic, Lutris, and local apps.**
 
-*A maintained & enhanced fork of [JustTemmie/steam-presence](https://github.com/JustTemmie/steam-presence)*
+*Originally evolved from [JustTemmie/steam-presence](https://github.com/JustTemmie/steam-presence)*
 
 <p>
-  <a href="https://github.com/itachi1621/steam-presence/actions/workflows/ci.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/itachi1621/steam-presence/ci.yml?style=for-the-badge&logo=githubactions&logoColor=white&label=CI" alt="CI Status" />
+  <a href="https://github.com/itachi1621/omni-presence/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/itachi1621/omni-presence/ci.yml?style=for-the-badge&logo=githubactions&logoColor=white&label=CI" alt="CI Status" />
   </a>
-  <a href="https://github.com/itachi1621/steam-presence/releases/latest">
-    <img src="https://img.shields.io/github/v/release/itachi1621/steam-presence?style=for-the-badge&logo=github" alt="Latest Release" />
+  <a href="https://github.com/itachi1621/omni-presence/releases/latest">
+    <img src="https://img.shields.io/github/v/release/itachi1621/omni-presence?style=for-the-badge&logo=github" alt="Latest Release" />
   </a>
-  <a href="https://github.com/itachi1621/steam-presence/commits/main">
-    <img src="https://img.shields.io/github/last-commit/itachi1621/steam-presence?style=for-the-badge&logo=github" alt="Last Commit" />
+  <a href="https://github.com/itachi1621/omni-presence/commits/main">
+    <img src="https://img.shields.io/github/last-commit/itachi1621/omni-presence?style=for-the-badge&logo=github" alt="Last Commit" />
   </a>
-  <a href="https://github.com/itachi1621/steam-presence/stargazers">
-    <img src="https://img.shields.io/github/stars/itachi1621/steam-presence?style=for-the-badge&logo=github" alt="GitHub Stars" />
+  <a href="https://github.com/itachi1621/omni-presence/stargazers">
+    <img src="https://img.shields.io/github/stars/itachi1621/omni-presence?style=for-the-badge&logo=github" alt="GitHub Stars" />
   </a>
   <a href="LICENSE">
-    <img src="https://img.shields.io/github/license/itachi1621/steam-presence?style=for-the-badge" alt="License" />
+    <img src="https://img.shields.io/github/license/itachi1621/omni-presence?style=for-the-badge" alt="License" />
   </a>
   <img src="https://img.shields.io/badge/Python-3.8%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.8+" />
   <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-5865F2?style=for-the-badge" alt="Platforms" />
@@ -147,8 +147,8 @@ flowchart LR
 ### 1. Clone the repository
 
 ```sh
-git clone https://github.com/itachi1621/steam-presence.git
-cd steam-presence
+git clone https://github.com/itachi1621/omni-presence.git
+cd omni-presence
 ```
 
 ### 2. Install dependencies
@@ -277,7 +277,7 @@ When everything is configured properly, you will see `everything is ready!` in t
 
     "CUSTOM_ICON": {
         "ENABLED": false,
-        "URL": "https://raw.githubusercontent.com/itachi1621/steam-presence/main/readmeimages/defaulticon.png",
+        "URL": "https://raw.githubusercontent.com/itachi1621/omni-presence/main/readmeimages/defaulticon.png",
         "TEXT": "Steam Presence on Discord"
     },
 
@@ -368,7 +368,7 @@ Adds a small badge image to the bottom-right corner of the Rich Presence cover a
 ```json
 "CUSTOM_ICON": {
     "ENABLED": true,
-    "URL": "https://raw.githubusercontent.com/itachi1621/steam-presence/main/readmeimages/defaulticon.png",
+    "URL": "https://raw.githubusercontent.com/itachi1621/omni-presence/main/readmeimages/defaulticon.png",
     "TEXT": "Steam Presence on Discord"
 }
 ```
@@ -521,14 +521,14 @@ On first run, `steam-presence` manages runtime caches and custom mappings inside
 
 ### Docker (Linux)
 
-A `Dockerfile` and `docker-compose.yml` are included, and multi-arch images (`linux/amd64`, `linux/arm64`) are published automatically to `ghcr.io/itachi1621/steam-presence:latest` on each release tag.
+A `Dockerfile` and `docker-compose.yml` are included, and multi-arch images (`linux/amd64`, `linux/arm64`) are published automatically to `ghcr.io/itachi1621/omni-presence:latest` on each release tag.
 
 1. Create your `config.json` in the repository directory (`./setupwizard.sh`).
 2. Start the container using your host user's `UID` and `GID` (so it has permission to access Discord's IPC socket and write to `./data`):
    ```sh
    UID=$(id -u) GID=$(id -g) docker compose up -d --build
    ```
-   *(Or replace `build: .` with `image: ghcr.io/itachi1621/steam-presence:latest` to pull the prebuilt image without building locally.)*
+   *(Or replace `build: .` with `image: ghcr.io/itachi1621/omni-presence:latest` to pull the prebuilt image without building locally.)*
 3. Check logs:
    ```sh
    docker compose logs -f
@@ -611,7 +611,7 @@ If you use Nix flakes, this repository provides a package and a NixOS user servi
    {
      inputs = {
        steam-presence = {
-         url = "github:itachi1621/steam-presence";
+         url = "github:itachi1621/omni-presence";
          inputs.nixpkgs.follows = "nixpkgs";
        };
      };
@@ -641,7 +641,7 @@ All available NixOS options are documented in [`nix/nixos-modules/steam-presence
 
 ## 🤝 Credits & License
 
-- **Original Project**: Created by [JustTemmie](https://github.com/JustTemmie/steam-presence) and [contributors](https://github.com/JustTemmie/steam-presence/graphs/contributors).
-- **This Fork**: Maintained by [itachi1621](https://github.com/itachi1621/steam-presence).
-- **Issues & Contributions**: Found a bug or have a suggestion for this fork? Feel free to [open an issue](https://github.com/itachi1621/steam-presence/issues) or submit a pull request! See [CHANGELOG.md](CHANGELOG.md) for full release history.
+- **Original Project**: Originally forked from [JustTemmie/steam-presence](https://github.com/JustTemmie/steam-presence) and its [contributors](https://github.com/JustTemmie/steam-presence/graphs/contributors).
+- **Omni Presence**: Developed and maintained by [itachi1621](https://github.com/itachi1621/omni-presence).
+- **Issues & Contributions**: Found a bug or have a suggestion? Feel free to [open an issue](https://github.com/itachi1621/omni-presence/issues) or submit a pull request! See [CHANGELOG.md](CHANGELOG.md) for full release history.
 - **License**: Released under the [MIT License](LICENSE).

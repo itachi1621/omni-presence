@@ -293,7 +293,7 @@ mkdir -p "$SERVICE_DIR"
 cat > "$SERVICE_FILE" <<EOF
 [Unit]
 Description=Background $SELECTED_LABEL client for steam-presence
-Documentation=https://github.com/itachi1621/steam-presence
+Documentation=https://github.com/itachi1621/omni-presence
 After=graphical-session.target network-online.target
 Wants=network-online.target
 

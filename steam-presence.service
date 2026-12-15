@@ -33,9 +33,9 @@
 # PART 2: Get and configure steam-presence
 # * Launch the Konsole app to get a terminal.
 # * You'll be in your home directory.  Clone steam-presence from GitHub:
-#   > git clone https://github.com/itachi1621/steam-presence.git
+#   > git clone https://github.com/itachi1621/omni-presence.git
 # * Go into the recently downloaded directory:
-#   > cd steam-presence
+#   > cd omni-presence
 # * Create a Python virtual environment in the `venv` directory:
 #   > python3 -m venv venv
 # * Update the venv and install steam-presence's required packages:
@@ -104,8 +104,8 @@
 
 [Unit]
 # This is just basic information about what steam-presence is.
-Description=Discord rich presence from Steam on Linux
-Documentation=https://github.com/itachi1621/steam-presence
+Description=Omni Presence - Discord rich presence for Steam, Emulators, and Launchers
+Documentation=https://github.com/itachi1621/omni-presence
 # Wait until the user's graphical session is ready before starting.
 After=graphical-session.target
 

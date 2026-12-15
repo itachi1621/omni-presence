@@ -527,8 +527,8 @@ def getConfigFile(force=False):
 
         "CUSTOM_ICON": {
             "ENABLED": False,
-            "URL": "https://raw.githubusercontent.com/itachi1621/steam-presence/main/readmeimages/defaulticon.png",
-            "TEXT": "Steam Presence on Discord"
+            "URL": "https://raw.githubusercontent.com/itachi1621/omni-presence/main/readmeimages/defaulticon.png",
+            "TEXT": "Omni Presence on Discord"
         },
 
         "BLACKLIST": [
@@ -1799,7 +1799,7 @@ def getRelayPresence(relay_config, prev_game=""):
 def runDoctor():
     """Run a clean pass/warn/fail diagnostic check without printing secrets."""
     print("==========================================================")
-    print("  Steam Presence Doctor")
+    print("  Omni Presence Doctor")
     print("==========================================================")
 
     failures = 0
@@ -2477,7 +2477,7 @@ def verifyProjectVersion():
 
 
 def checkForUpdate():
-    URL = "https://api.github.com/repos/itachi1621/steam-presence/releases/latest"
+    URL = "https://api.github.com/repos/itachi1621/omni-presence/releases/latest"
     r = makeWebRequest(URL)
     if r == "error":
         return
@@ -2508,7 +2508,7 @@ def checkForUpdate():
             print("----------------------------------------------------------")
             print("there's a newer update available!")
             print(f"update from `{currentVersion}` to `{newestVersion}` by running `git pull` in the repo folder")
-            print(f"commits: https://github.com/itachi1621/steam-presence/compare/{currentVersion}...{newestVersion}")
+            print(f"commits: https://github.com/itachi1621/omni-presence/compare/{currentVersion}...{newestVersion}")
             print("----------------------------------------------------------")
             return
         if int(old) > int(new):
@@ -2530,7 +2530,7 @@ def parseUserIDs(raw_user_ids):
 
 def main():
     global currentVersion
-    currentVersion = "v2.2.0"
+    currentVersion = "v1.0.0"
 
     checkForUpdate()
     verifyProjectVersion()
@@ -2775,7 +2775,7 @@ def main():
 
 
 def cli():
-    parser = argparse.ArgumentParser(description="Steam Presence - Discord Rich Presence for Steam, RetroArch, EmuDeck, Heroic, and Lutris")
+    parser = argparse.ArgumentParser(description="Omni Presence - Discord Rich Presence for Steam, RetroArch, EmuDeck, Heroic, and Lutris")
     parser.add_argument("--doctor", action="store_true", help="Run self-diagnostics and exit")
     parser.add_argument("--relay-server", action="store_true", help="Run as a headless LAN relay server (e.g. on Steam Deck without Discord)")
     args = parser.parse_args()

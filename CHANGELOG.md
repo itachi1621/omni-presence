@@ -1,8 +1,12 @@
 # Changelog
 
-All notable changes to the `itachi1621/steam-presence` fork are documented here.
+All notable changes to **Omni Presence** (`itachi1621/omni-presence`, evolved from `JustTemmie/steam-presence`) are documented here.
 
-## [v2.2.0] - 2026-12-14
+## [v1.0.0] - 2026-12-15 (Omni Presence Standalone Launch)
+- Rebranded from the `itachi1621/steam-presence` fork into standalone **`itachi1621/omni-presence`** with updated **OMNI PRESENCE** banner, Docker/GHCR image (`ghcr.io/itachi1621/omni-presence`), update checker, and full MIT attribution to `JustTemmie/steam-presence`.
+- Includes everything from `v2.2.0` below!
+
+## [v2.2.0] - 2026-12-14 (as `steam-presence` fork)
 
 ### Added
 - **Self-diagnostic mode (`python3 main.py --doctor`)**: Pass/warn/fail health check covering Python, `pypresence`, `config.json`, Steam Web API & profile visibility, Discord IPC socket, RetroArch UDP & Flatpak override, and LAN Relay.
