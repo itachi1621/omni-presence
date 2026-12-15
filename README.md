@@ -81,6 +81,15 @@ This fork builds on [JustTemmie/steam-presence](https://github.com/JustTemmie/st
 
 ## 📸 Showcase
 
+<div align="center">
+
+![Steam Presence Showcase](readmeimages/showcase.gif)
+
+</div>
+
+<details>
+<summary>View individual static screenshots</summary>
+
 | Steam Game Detection | RetroArch & Emulators |
 | :---: | :---: |
 | ![Playing BTD6 with Steam Presence](readmeimages/example1.png) | ![Playing GBA on RetroArch with Steam Presence](readmeimages/example4.png) |
@@ -98,6 +107,8 @@ This fork builds on [JustTemmie/steam-presence](https://github.com/JustTemmie/st
 *Steam Enhanced Rich Presence in action (e.g. "Browsing Menus").*
 
 </div>
+
+</details>
 
 ---
 
