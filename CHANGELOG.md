@@ -2,6 +2,9 @@
 
 All notable changes to **Omni Presence** (`itachi1621/omni-presence`, evolved from `JustTemmie/steam-presence`) are documented here.
 
+## [v1.1.0] - 2026-12-15
+- **Full RPCS3 (PS3) support (`PARAM.SFO`, Title IDs & GUI launches)**: Added a pure-Python `PARAM.SFO` parser to resolve official PS3 game titles for installed PSN/PKG Title-ID CLI launches (`rpcs3 --no-gui NPUB30932`), `EBOOT.BIN` paths, and direct RPCS3 GUI launches (via `proc.open_files()`), with automatic `Sony_-_PlayStation_3` Libretro boxart.
+
 ## [v1.0.0] - 2026-12-15 (Omni Presence Standalone Launch)
 - Rebranded from the `itachi1621/steam-presence` fork into standalone **`itachi1621/omni-presence`** with updated **OMNI PRESENCE** banner, Docker/GHCR image (`ghcr.io/itachi1621/omni-presence`), update checker, and full MIT attribution to `JustTemmie/steam-presence`.
 - Includes everything from `v2.2.0` below!
