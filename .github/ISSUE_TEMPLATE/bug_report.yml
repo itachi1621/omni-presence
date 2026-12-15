@@ -1,0 +1,55 @@
+name: Bug Report
+description: Report a bug or problem with steam-presence
+title: "[Bug]: "
+labels: ["bug"]
+
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Briefly describe the issue and what you expected to happen.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System / Platform
+      options:
+        - SteamOS / Steam Deck (Gaming Mode)
+        - SteamOS / Steam Deck (Desktop Mode)
+        - Linux Desktop
+        - Windows 10 / 11
+        - macOS
+        - Docker
+        - NixOS
+    validations:
+      required: true
+
+  - type: dropdown
+    id: discord_client
+    attributes:
+      label: Discord Client
+      options:
+        - Official Discord (native)
+        - Official Discord (Flatpak / Snap)
+        - Vesktop (Flatpak)
+        - Vesktop (AppImage / native)
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: doctor_output
+    attributes:
+      label: Output of `python3 main.py --doctor`
+      description: Run `python3 main.py --doctor` (or `./venv/bin/python main.py --doctor`) and paste the output here. Secrets are never printed.
+      render: text
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs
+      description: Paste any relevant terminal output or `journalctl --user -u steam-presence.service -n 40` logs (remove any API keys if present).
+      render: text

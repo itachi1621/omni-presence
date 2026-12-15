@@ -52,6 +52,22 @@ CONFIG_TEMPLATE = {
         "RETROARCH_PORT": 55355,
         "DETECT_STANDALONE_ROMS": True,
     },
+    "LAUNCHERS": {
+        "ENABLED": True,
+        "HEROIC": True,
+        "LUTRIS": True,
+    },
+    "POLLING": {
+        "ACTIVE_INTERVAL": 15,
+        "IDLE_INTERVAL": 45,
+    },
+    "RELAY": {
+        "MODE": "off",
+        "HOST": "0.0.0.0",
+        "PORT": 58420,
+        "REMOTE_URL": "",
+        "TOKEN": "",
+    },
     "GAME_OVERWRITE": {
         "ENABLED": False,
         "NAME": "Breath of the wild, now on steam!",

@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to the `itachi1621/steam-presence` fork are documented here.
+
+## [Unreleased - `testing` branch]
+
+### Added
+- **Self-diagnostic mode (`python3 main.py --doctor`)**: Pass/warn/fail health check covering Python, `pypresence`, `config.json`, Steam Web API & profile visibility, Discord IPC socket, RetroArch UDP & Flatpak override, and LAN Relay.
+- **Heroic Games Launcher & Lutris detection (`LAUNCHERS`)**: Automatically detects Epic, GOG, Amazon, sideloaded Heroic games, and Lutris games (native + Flatpak) on Linux and Steam Deck.
+- **Windows auto-startup (`install.bat` / `uninstall.bat`)**: Silent background startup via `pythonw.exe` and Windows Startup folder, plus UTF-8 file I/O and `data/steam-presence.log` logging when stdout is absent.
+- **LAN Relay mode (`RELAY` / `--relay-server`)**: Headless watcher mode for Steam Deck (no Discord/Vesktop needed on the Deck) that forwards active RetroArch/EmuDeck/Heroic/Lutris games over LAN to a desktop running Discord.
+- **Adaptive polling (`POLLING`)**: Polls faster while playing (`ACTIVE_INTERVAL: 15s`) and slows down while idle (`IDLE_INTERVAL: 45s`) to save battery and API calls.
+- **Multi-arch GHCR Docker publish workflow**: Publishes `linux/amd64` and `linux/arm64` images to `ghcr.io/itachi1621/steam-presence` on `v*` release tags.
+- **GitHub Issue Templates & `CHANGELOG.md`**.
+
+### Improved
+- **Lighter EmuDeck process scanning**: Checks `proc.name()` first and only reads `/proc/<pid>/cmdline` for matching emulators, AppImages, and known wrappers (~95% fewer `/proc` reads).
+
+---
+
+## [v2.1.2] - 2026-12-14
+- Added automatic, non-destructive legacy `config.json` migration (`setupwizard.py --migrate` triggered by `installer.sh`), saving a `config.json.bak` backup.
+- Added revamped README banner, retro-to-modern progression GIF, and swappable showcase carousel GIF (`readmeimages/build_showcase.py`).
+
+## [v2.1.1] - 2026-12-14
+- Added `setupwizard.sh` (Linux / Steam Deck / macOS) and `setupwizard.bat` (Windows) launchers.
+
+## [v2.1.0] - 2026-12-14
+- Added stdlib-only interactive `setupwizard.py` with local Steam `loginusers.vdf` auto-detection, vanity URL resolution, headless SSH browser handling, live credential validation, and SteamOS hints in `installer.sh`.
+
+## [v2.0.3] - 2026-12-12
+- Added case-insensitive & region-tolerant Libretro `Named_Boxarts` tree index fallback (fixes mismatches like `Team ProtoMan` vs `Team Protoman`).
+- Added Python unit test suite, shell script tests, and GitHub Actions CI.
+
+## [v2.0.2] - 2026-12-12
+- Added Vesktop AppImage auto-detection and dynamic newest-version resolution in `setup-deck-discord.sh`.
+
+## [v2.0.1] - 2026-12-12
+- Added `setup-deck-discord.sh` for SteamOS Gaming Mode background Vesktop/Discord with Gamescope display wait and Flatpak Vesktop `user-tmpfiles.d` IPC socket bridge.
+- Added automatic `org.libretro.RetroArch` Flatpak `discord-ipc-0` override in `installer.sh` and `setup-deck-discord.sh`.
+
+## [v2.0.0] - 2026-12-12
+- Added RetroArch UDP detection, standalone EmuDeck ROM detection, and automatic Libretro Thumbnails console boxart (26 systems).
+- Added Discord API v10 persisted 12-hour cache, `pypresence >= 4.6.0` title overrides & clickable Steam URLs, RPC auto-reconnect, single pooled TLS session, `mtime` config reloading, and Docker support.

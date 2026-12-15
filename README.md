@@ -54,7 +54,9 @@ This fork builds on [JustTemmie/steam-presence](https://github.com/JustTemmie/st
 
 | Improvement | Details |
 | :--- | :--- |
-| 🕹️ **RetroArch & EmuDeck Support** | Detects active RetroArch ROMs (live `Playing` / `Paused` status via UDP) and standalone EmuDeck emulators (PCSX2, Dolphin, DuckStation, PPSSPP, Cemu, Ryujinx, melonDS, mGBA, xemu, Flycast, Azahar/Citra, and more) with clean No-Intro title formatting. |
+| 🕹️ **RetroArch, EmuDeck, Heroic & Lutris** | Detects RetroArch ROMs (UDP `Playing`/`Paused`), standalone EmuDeck emulators (lightweight two-pass process scan), and Epic/GOG/Amazon/Lutris games via Heroic & Lutris. |
+| 🩺 **Self-Diagnostics (`--doctor`) & LAN Relay** | Run `python3 main.py --doctor` for a full health check, or use LAN Relay mode (`--relay-server`) to run headless on a Steam Deck and push presence through a desktop Discord client. |
+| ⚡ **Adaptive Polling & Windows Auto-Start** | Polls every 15s while playing and 45s when idle (`POLLING`), plus silent Windows auto-startup (`install.bat` / `uninstall.bat`) and multi-arch GHCR Docker images. |
 | 🎨 **Automatic Console Boxart (Libretro Thumbnails)** | Fetches official boxart for emulated games across 26 console libraries with **no API key required**, caching results in `data/icons.txt`. |
 | 🏷️ **Real Game Titles & Clickable Steam Links** | Uses `pypresence >= 4.6.0` (`name`, `status_display_type`, `large_url`, `details_url`) so unlisted or emulated games display their **actual title** and Steam games have clickable artwork linking to the store page. |
 | ⚡ **Discord API v10 & Persisted 12-Hour Cache** | Migrated to Discord's `v10` endpoints and persists Discord's detectable games catalog to `data/discord_cache.json` for 12 hours, matching by **Steam App ID (`third_party_skus`)** first and normalized titles/aliases second. |
@@ -248,6 +250,25 @@ When everything is configured properly, you will see `everything is ready!` in t
         "DETECT_STANDALONE_ROMS": true
     },
 
+    "LAUNCHERS": {
+        "ENABLED": true,
+        "HEROIC": true,
+        "LUTRIS": true
+    },
+
+    "POLLING": {
+        "ACTIVE_INTERVAL": 15,
+        "IDLE_INTERVAL": 45
+    },
+
+    "RELAY": {
+        "MODE": "off",
+        "HOST": "0.0.0.0",
+        "PORT": 58420,
+        "REMOTE_URL": "",
+        "TOKEN": ""
+    },
+
     "GAME_OVERWRITE": {
         "ENABLED": false,
         "NAME": "Breath of the Wild, now on Steam!",
@@ -283,8 +304,11 @@ When everything is configured properly, you will see `everything is ready!` in t
 | **Steam & Art** | [`COVER_ART`](#cover-art) | SGDB `false`, Store `true` | Configure SteamGridDB artwork and Steam Store header fallback (Libretro boxart is automatic for emulators). |
 | **Steam & Art** | [`CUSTOM_ICON`](#custom-icon) | `false` | Show a small custom badge icon in the bottom-right corner. |
 | **Emulators & Local** | [`EMULATORS`](#retroarch--emudeck) | `true` | Detect RetroArch (UDP) and standalone EmuDeck emulators with automatic console boxart. |
+| **Emulators & Local** | [`LAUNCHERS`](#heroic-games-launcher--lutris) | `true` | Auto-detect Epic, GOG, Amazon, and Lutris games on Linux / Steam Deck. |
 | **Emulators & Local** | [`LOCAL_GAMES`](#local-games) | `false` | Track local non-Steam processes (e.g. Minecraft, browsers). |
 | **Emulators & Local** | [`WEB_SCRAPE`](#non-steam-games-web-scraping) | `false` | Detect non-Steam games launched via Steam using `cookies.txt`. |
+| **Performance & Relay** | [`POLLING`](#adaptive-polling--lan-relay) | `15s` / `45s` | Poll faster while playing (`ACTIVE_INTERVAL`) and slower when idle (`IDLE_INTERVAL`). |
+| **Performance & Relay** | [`RELAY`](#adaptive-polling--lan-relay) | `"off"` | Forward Steam Deck emulator/launcher detections over LAN to a desktop running Discord. |
 | **Filtering & Overrides** | [`BLACKLIST` / `WHITELIST`](#blacklist--whitelist) | `[]` | Hide specific games or allow only specific games. |
 | **Filtering & Overrides** | [`GAME_OVERWRITE`](#game-overwrite) | `false` | Manually force a custom game title & elapsed time. |
 | **Filtering & Overrides** | [`DISCORD_APPLICATION_ID`](#discord-application-id--custom-game-ids) | `"869994714093465680"` | Fallback Discord App ID (plus manual overrides in `data/customGameIDs.json`). |
@@ -374,6 +398,31 @@ Emulator detection is **enabled by default** (`"EMULATORS": { "ENABLED": true }`
   - Console boxart is fetched automatically from `libretro-thumbnails` (no API key needed) and cached in `data/icons.txt`. For Switch games or custom artwork, enable SteamGridDB under [Cover Art](#cover-art).
   - Process scanning (`DETECT_STANDALONE_ROMS`) requires `steam-presence` to run on the same device as the emulators.
   - Opening a standalone emulator's GUI directly to pick a game, or launching installed PS3 PKGs / Vita3K games by Title ID without a ROM path, cannot be detected via `cmdline`.
+
+#### Heroic Games Launcher & Lutris
+
+Enabled by default (`"LAUNCHERS": { "ENABLED": true, "HEROIC": true, "LUTRIS": true }`) on Linux and Steam Deck:
+
+- **Heroic Games Launcher** (native & Flatpak): Reads installed Epic, GOG, Amazon, and sideloaded games from Heroic's config and detects them automatically while running.
+- **Lutris** (native & Flatpak): Reads installed games from Lutris's `pga.db` (read-only) and matches running Wine/Proton/native game processes.
+
+#### Adaptive Polling & LAN Relay
+
+- **Adaptive Polling (`POLLING`):** Polls every `15` seconds while actively playing (`ACTIVE_INTERVAL`) for snappy game switches and Steam Rich Presence updates, and backs off to `45` seconds when idle (`IDLE_INTERVAL`) to save battery on Steam Deck.
+- **LAN Relay (`RELAY`) for Steam Deck battery savers:** Don't want Discord or Vesktop running on your Steam Deck at all?
+  1. On your **Steam Deck**, run `python3 main.py --relay-server` (or set `"RELAY": { "MODE": "server", "TOKEN": "optional-secret" }`). No Discord client is needed on the Deck.
+  2. On your **desktop PC / Mac / server** (where Discord IS running), set `"RELAY": { "MODE": "client", "REMOTE_URL": "http://<DECK_IP>:58420", "TOKEN": "optional-secret" }`.
+  3. Whenever you play a RetroArch, EmuDeck, Heroic, or Lutris game on your Deck, your desktop automatically displays it on Discord (with Libretro boxart!).
+
+#### Diagnostics (`--doctor`)
+
+Run a quick health check anytime (secrets are never printed):
+
+```sh
+python3 main.py --doctor
+```
+
+Checks Python & `pypresence` capabilities, `config.json`, Steam Web API & profile visibility, Discord IPC socket reachability, RetroArch UDP & Flatpak override status, and LAN relay connectivity.
 
 #### Local Games
 
@@ -472,13 +521,14 @@ On first run, `steam-presence` manages runtime caches and custom mappings inside
 
 ### Docker (Linux)
 
-A `Dockerfile` and `docker-compose.yml` are included so you can run `steam-presence` in a container while talking to your host's Discord desktop client (native, Flatpak, or Snap).
+A `Dockerfile` and `docker-compose.yml` are included, and multi-arch images (`linux/amd64`, `linux/arm64`) are published automatically to `ghcr.io/itachi1621/steam-presence:latest` on each release tag.
 
-1. Create your `config.json` in the repository directory.
+1. Create your `config.json` in the repository directory (`./setupwizard.sh`).
 2. Start the container using your host user's `UID` and `GID` (so it has permission to access Discord's IPC socket and write to `./data`):
    ```sh
    UID=$(id -u) GID=$(id -g) docker compose up -d --build
    ```
+   *(Or replace `build: .` with `image: ghcr.io/itachi1621/steam-presence:latest` to pull the prebuilt image without building locally.)*
 3. Check logs:
    ```sh
    docker compose logs -f
@@ -489,7 +539,16 @@ A `Dockerfile` and `docker-compose.yml` are included so you can run `steam-prese
    ```
 
 > [!NOTE]
-> `docker-compose.yml` uses `network_mode: host` (so RetroArch's UDP port `127.0.0.1:55355` is reachable) and `pid: host` (so `LOCAL_GAMES` and standalone EmuDeck emulators can be detected). If you only track Steam games, you can remove `pid: host` from `docker-compose.yml`. If you enable `WEB_SCRAPE`, uncomment the `./cookies.txt` volume mount in `docker-compose.yml`.
+> `docker-compose.yml` uses `network_mode: host` (so RetroArch's UDP port `127.0.0.1:55355` is reachable) and `pid: host` (so `LOCAL_GAMES`, Heroic/Lutris, and standalone EmuDeck emulators can be detected). If you only track Steam games, you can remove `pid: host` from `docker-compose.yml`. If you enable `WEB_SCRAPE`, uncomment the `./cookies.txt` volume mount in `docker-compose.yml`.
+
+### Automatic Installer (Windows)
+
+Double-click **`install.bat`** (or run it from Command Prompt). It will:
+1. Run `setupwizard.py` if `config.json` is missing (or migrate an existing `config.json` safely).
+2. Create a Python virtual environment and install `requirements.txt`.
+3. Add a silent `pythonw.exe` shortcut (`SteamPresence.lnk`) to your Windows Startup folder (no console window, no admin rights required) and start it immediately. Logs are saved to `data/steam-presence.log`.
+
+To stop and remove it later, double-click **`uninstall.bat`**.
 
 ### Automatic Installer (Linux & macOS)
 
@@ -584,5 +643,5 @@ All available NixOS options are documented in [`nix/nixos-modules/steam-presence
 
 - **Original Project**: Created by [JustTemmie](https://github.com/JustTemmie/steam-presence) and [contributors](https://github.com/JustTemmie/steam-presence/graphs/contributors).
 - **This Fork**: Maintained by [itachi1621](https://github.com/itachi1621/steam-presence).
-- **Issues & Contributions**: Found a bug or have a suggestion for this fork? Feel free to [open an issue](https://github.com/itachi1621/steam-presence/issues) or submit a pull request!
+- **Issues & Contributions**: Found a bug or have a suggestion for this fork? Feel free to [open an issue](https://github.com/itachi1621/steam-presence/issues) or submit a pull request! See [CHANGELOG.md](CHANGELOG.md) for full release history.
 - **License**: Released under the [MIT License](LICENSE).
