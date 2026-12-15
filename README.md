@@ -29,7 +29,7 @@
 </p>
 
 <p>
-  <a href="#-whats-new-in-this-fork">What's New</a> •
+  <a href="#-highlights">Highlights</a> •
   <a href="#-showcase">Showcase</a> •
   <a href="#-how-it-works">How It Works</a> •
   <a href="#-quick-start">Quick Start</a> •
@@ -48,9 +48,9 @@
 
 ---
 
-## ✨ What's New in This Fork
+## ✨ Highlights
 
-This fork builds on [JustTemmie/steam-presence](https://github.com/JustTemmie/steam-presence) with reliability, performance, and Discord API improvements:
+Omni Presence expands on [JustTemmie/steam-presence](https://github.com/JustTemmie/steam-presence) with multi-launcher and emulator detection, automatic console boxart, Steam Deck Gaming Mode tooling, and Discord API v10 reliability:
 
 | Improvement | Details |
 | :--- | :--- |
@@ -483,7 +483,7 @@ Force a specific game name to appear on your Discord profile even when nothing i
 
 #### Discord Application ID & Custom Game IDs
 
-- **`DISCORD_APPLICATION_ID`**: Fallback Discord app when a game isn't in Discord's catalog (default `"869994714093465680"`). With `pypresence >= 4.6.0`, this fork automatically overrides the displayed name with the actual game title, though you can still create your own fallback app at the [Discord Developer Portal](https://discord.com/developers/applications/).
+- **`DISCORD_APPLICATION_ID`**: Fallback Discord app when a game isn't in Discord's catalog (default `"869994714093465680"`). With `pypresence >= 4.6.0`, Omni Presence automatically overrides the displayed name with the actual game title, though you can still create your own fallback app at the [Discord Developer Portal](https://discord.com/developers/applications/).
 - **`data/customGameIDs.json`**: Manually map any Steam or local game to a specific Discord Application ID (checked before Discord's catalog and automatically reloaded on save):
 
 ```json
