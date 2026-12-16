@@ -794,10 +794,13 @@ def resolveLibretroRepo(system_hint="", rom_path="", emu_key="", cmdline=None):
 
 
 def _normalizeLibretroKey(name: str) -> str:
-    """Normalize a ROM/boxart name for case-insensitive and punctuation-tolerant matching."""
+    """Normalize a ROM/boxart name for case-insensitive, article-tolerant, and punctuation-tolerant matching."""
     stem = splitext(name)[0]
     stem = re.sub(r"\s*\[[^\]]*\]", "", stem)
     stem = re.sub(r"(\s*\([^)]*\))+\s*$", "", stem)
+    # Normalize No-Intro inverted articles ("Legend of Zelda, The - ..." -> "The Legend of Zelda ...")
+    stem = re.sub(r"^(.+?),\s+(The|A|An)\s*-\s*(.+)$", r"\2 \1 \3", stem, flags=re.IGNORECASE)
+    stem = re.sub(r"^(.+?),\s+(The|A|An)$", r"\2 \1", stem, flags=re.IGNORECASE)
     return re.sub(r"[^a-z0-9]+", "", stem.lower())
 
 
@@ -2793,7 +2796,7 @@ def parseUserIDs(raw_user_ids):
 
 def main():
     global currentVersion
-    currentVersion = "v1.1.0"
+    currentVersion = "v1.1.1"
 
     checkForUpdate()
     verifyProjectVersion()

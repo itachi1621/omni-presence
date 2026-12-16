@@ -34,7 +34,7 @@
 in
   stdenv.mkDerivation {
     pname = "omni-presence";
-    version = "1.1.0";
+    version = "1.1.1";
 
     inherit src;
     nativeBuildInputs = [

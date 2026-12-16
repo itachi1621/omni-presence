@@ -138,6 +138,14 @@ class TestRomAndEmulatorHelpers(unittest.TestCase):
                 "Mega Man Battle Network 5 - Team Protoman (USA).png",
             )
 
+        zelda_index = ["Legend of Zelda, The - A Link to the Past _ Four Swords (USA).png"]
+        with patch.object(main, "_getLibretroBoxartIndex", return_value=zelda_index):
+            # Human-named ROM ("The Legend of Zelda - ...") matches No-Intro ("Legend of Zelda, The - ...")
+            self.assertEqual(
+                main._findLibretroBoxartInIndex("Nintendo_-_Game_Boy_Advance", "The Legend of Zelda - A Link to the Past & Four Swords"),
+                "Legend of Zelda, The - A Link to the Past _ Four Swords (USA).png",
+            )
+
     def test_rpcs3_param_sfo_and_resolution(self):
         import struct
 
