@@ -100,6 +100,25 @@ class TestRomAndEmulatorHelpers(unittest.TestCase):
         self.assertIsNone(
             main.resolveLibretroRepo(rom_path="/home/deck/Emulation/roms/switch/Game.nsp", emu_key="ryujinx")
         )
+        # Fallback by file extension (e.g. .gba in an unrecognized folder)
+        self.assertEqual(
+            main.resolveLibretroRepo(rom_path="/tmp/random/Legend of Zelda (USA).gba", emu_key="retroarch"),
+            "Nintendo_-_Game_Boy_Advance",
+        )
+        # Fallback by RetroArch -L core name (e.g. zipped ROM in generic folder)
+        self.assertEqual(
+            main.resolveLibretroRepo(
+                rom_path="/tmp/random/Legend of Zelda (USA).zip",
+                emu_key="retroarch",
+                cmdline=["retroarch", "-L", "/usr/lib/libretro/mgba_libretro.so", "/tmp/random/Legend of Zelda (USA).zip"],
+            ),
+            "Nintendo_-_Game_Boy_Advance",
+        )
+        # Spaced folder name like "Game Boy Advance"
+        self.assertEqual(
+            main.resolveLibretroRepo(rom_path="/media/Games/Game Boy Advance/Zelda.zip", emu_key="retroarch"),
+            "Nintendo_-_Game_Boy_Advance",
+        )
 
     def test_libretro_index_case_and_region_fallback(self):
         fake_index = [

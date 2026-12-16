@@ -250,6 +250,96 @@ SYSTEM_DISPLAY_LABELS = {
     "sega_dreamcast": "Dreamcast",
 }
 
+ROM_EXT_TO_LIBRETRO_REPO = {
+    ".nes": "Nintendo_-_Nintendo_Entertainment_System",
+    ".sfc": "Nintendo_-_Super_Nintendo_Entertainment_System",
+    ".smc": "Nintendo_-_Super_Nintendo_Entertainment_System",
+    ".z64": "Nintendo_-_Nintendo_64",
+    ".n64": "Nintendo_-_Nintendo_64",
+    ".v64": "Nintendo_-_Nintendo_64",
+    ".gcm": "Nintendo_-_GameCube",
+    ".dol": "Nintendo_-_GameCube",
+    ".wbfs": "Nintendo_-_Wii",
+    ".wua": "Nintendo_-_Wii_U",
+    ".wud": "Nintendo_-_Wii_U",
+    ".wux": "Nintendo_-_Wii_U",
+    ".rpx": "Nintendo_-_Wii_U",
+    ".gb": "Nintendo_-_Game_Boy",
+    ".gbc": "Nintendo_-_Game_Boy_Color",
+    ".gba": "Nintendo_-_Game_Boy_Advance",
+    ".nds": "Nintendo_-_Nintendo_DS",
+    ".3ds": "Nintendo_-_Nintendo_3DS",
+    ".cia": "Nintendo_-_Nintendo_3DS",
+    ".cci": "Nintendo_-_Nintendo_3DS",
+    ".sms": "Sega_-_Master_System_-_Mark_III",
+    ".md": "Sega_-_Mega_Drive_-_Genesis",
+    ".gen": "Sega_-_Mega_Drive_-_Genesis",
+    ".gg": "Sega_-_Game_Gear",
+    ".pce": "NEC_-_PC_Engine_-_TurboGrafx_16",
+}
+
+RETROARCH_CORE_TO_REPO = {
+    "mgba": "Nintendo_-_Game_Boy_Advance",
+    "vba": "Nintendo_-_Game_Boy_Advance",
+    "gpsp": "Nintendo_-_Game_Boy_Advance",
+    "gambatte": "Nintendo_-_Game_Boy_Color",
+    "sameboy": "Nintendo_-_Game_Boy_Color",
+    "snes9x": "Nintendo_-_Super_Nintendo_Entertainment_System",
+    "bsnes": "Nintendo_-_Super_Nintendo_Entertainment_System",
+    "mesen-s": "Nintendo_-_Super_Nintendo_Entertainment_System",
+    "fceumm": "Nintendo_-_Nintendo_Entertainment_System",
+    "nestopia": "Nintendo_-_Nintendo_Entertainment_System",
+    "mesen": "Nintendo_-_Nintendo_Entertainment_System",
+    "mupen64plus": "Nintendo_-_Nintendo_64",
+    "parallel_n64": "Nintendo_-_Nintendo_64",
+    "melonds": "Nintendo_-_Nintendo_DS",
+    "desmume": "Nintendo_-_Nintendo_DS",
+    "citra": "Nintendo_-_Nintendo_3DS",
+    "azahar": "Nintendo_-_Nintendo_3DS",
+    "swanstation": "Sony_-_PlayStation",
+    "beetle_psx": "Sony_-_PlayStation",
+    "pcsx_rearmed": "Sony_-_PlayStation",
+    "pcsx2": "Sony_-_PlayStation_2",
+    "lrps2": "Sony_-_PlayStation_2",
+    "ppsspp": "Sony_-_PlayStation_Portable",
+    "genesis_plus_gx": "Sega_-_Mega_Drive_-_Genesis",
+    "picodrive": "Sega_-_Mega_Drive_-_Genesis",
+    "beetle_saturn": "Sega_-_Saturn",
+    "kronos": "Sega_-_Saturn",
+    "yabause": "Sega_-_Saturn",
+    "flycast": "Sega_-_Dreamcast",
+    "dolphin": "Nintendo_-_GameCube",
+    "fbneo": "FBNeo_-_Arcade_Games",
+    "mame": "MAME",
+}
+
+LIBRETRO_REPO_TO_LABEL = {
+    "Nintendo_-_Nintendo_Entertainment_System": "NES",
+    "Nintendo_-_Super_Nintendo_Entertainment_System": "SNES",
+    "Nintendo_-_Nintendo_64": "N64",
+    "Nintendo_-_GameCube": "GameCube",
+    "Nintendo_-_Wii": "Wii",
+    "Nintendo_-_Wii_U": "Wii U",
+    "Nintendo_-_Game_Boy": "GB",
+    "Nintendo_-_Game_Boy_Color": "GBC",
+    "Nintendo_-_Game_Boy_Advance": "GBA",
+    "Nintendo_-_Nintendo_DS": "DS",
+    "Nintendo_-_Nintendo_3DS": "3DS",
+    "Sony_-_PlayStation": "PS1",
+    "Sony_-_PlayStation_2": "PS2",
+    "Sony_-_PlayStation_3": "PS3",
+    "Sony_-_PlayStation_Portable": "PSP",
+    "Sony_-_PlayStation_Vita": "PS Vita",
+    "Sega_-_Master_System_-_Mark_III": "Master System",
+    "Sega_-_Mega_Drive_-_Genesis": "Genesis",
+    "Sega_-_Game_Gear": "Game Gear",
+    "Sega_-_Saturn": "Saturn",
+    "Sega_-_Dreamcast": "Dreamcast",
+    "Microsoft_-_Xbox": "Xbox",
+    "Microsoft_-_Xbox_360": "Xbox 360",
+    "NEC_-_PC_Engine_-_TurboGrafx_16": "PC Engine",
+}
+
 StatusDisplayType = None
 
 try:
@@ -651,31 +741,55 @@ def cleanRomTitle(raw_name: str) -> str:
     return cleaned or name.strip()
 
 
-def resolveLibretroRepo(system_hint="", rom_path="", emu_key=""):
-    """Map a RetroArch system ID, EmuDeck ROM folder, or emulator binary to a libretro-thumbnails repo."""
+def resolveLibretroRepo(system_hint="", rom_path="", emu_key="", cmdline=None):
+    """Map a RetroArch system ID, ROM folder, file extension, libretro core, or emulator binary to a libretro-thumbnails repo."""
     candidates = []
     if system_hint:
+        norm = re.sub(r"[\s-]+", "_", system_hint.lower().strip())
         candidates.append(system_hint.lower().strip())
+        candidates.append(norm)
 
     if rom_path:
-        # Check parent folder names (e.g. .../Emulation/roms/gba/Game.gba -> "gba")
+        # Check up to 5 parent folder names (handles nested subfolders & spaced names like "Game Boy Advance")
         current = dirname(rom_path.rstrip("/\\"))
-        for _ in range(3):
+        for _ in range(5):
             folder = basename(current).lower()
             if not folder:
                 break
             candidates.append(folder)
+            candidates.append(re.sub(r"[\s-]+", "_", folder))
             parent = dirname(current)
             if parent == current:
                 break
             current = parent
 
-    if emu_key:
-        candidates.append(emu_key.lower().strip())
-
     for key in candidates:
         if key in LIBRETRO_SYSTEM_REPOS:
             return LIBRETRO_SYSTEM_REPOS[key]
+
+    # Fallback 1: unmistakable console-specific ROM file extensions (e.g. .gba, .sfc, .nds, .n64)
+    if rom_path:
+        _, ext = splitext(rom_path.strip())
+        ext_repo = ROM_EXT_TO_LIBRETRO_REPO.get(ext.lower())
+        if ext_repo:
+            return ext_repo
+
+    # Fallback 2: RetroArch libretro core argument (e.g. -L .../mgba_libretro.so)
+    if cmdline:
+        for arg in cmdline:
+            base = basename(str(arg)).lower()
+            if "_libretro." in base:
+                core_name = base.split("_libretro.", 1)[0]
+                for prefix, repo in RETROARCH_CORE_TO_REPO.items():
+                    if core_name == prefix or core_name.startswith(prefix):
+                        return repo
+
+    # Fallback 3: standalone emulator binary name (e.g. pcsx2 -> PS2, duckstation -> PS1)
+    if emu_key:
+        ek = emu_key.lower().strip()
+        if ek in LIBRETRO_SYSTEM_REPOS:
+            return LIBRETRO_SYSTEM_REPOS[ek]
+
     return None
 
 
@@ -1557,6 +1671,8 @@ def getEmulatorPresence(emu_config, prev_game=""):
             if rom_arg:
                 rom_title = cleanRomTitle(rom_arg)
                 emu_label = EMULATOR_DISPLAY_NAMES.get(matched_emu, matched_emu.upper())
+                repo = resolveLibretroRepo(rom_path=rom_arg, emu_key=matched_emu, cmdline=cmdline)
+                sys_label = LIBRETRO_REPO_TO_LABEL.get(repo, "") if matched_emu == "retroarch" and repo else ""
                 if prev_game != rom_title:
                     log(f"detected {emu_label} ROM: {rom_title}")
                 try:
@@ -1564,9 +1680,9 @@ def getEmulatorPresence(emu_config, prev_game=""):
                 except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
                     proc_start = int(time())
                 gameName = rom_title
-                gameRichPresence = f"Playing on {emu_label}"
+                gameRichPresence = f"Playing on {emu_label} ({sys_label})" if sys_label else f"Playing on {emu_label}"
                 emuRawRomName = rom_arg
-                emuSystemRepo = resolveLibretroRepo(rom_path=rom_arg, emu_key=matched_emu)
+                emuSystemRepo = repo
                 startTime = proc_start
                 isPlayingEmulator = True
                 isPlayingLocalGame = True
