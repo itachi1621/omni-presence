@@ -9,6 +9,9 @@
 *Originally evolved from [JustTemmie/steam-presence](https://github.com/JustTemmie/steam-presence)*
 
 <p>
+  <a href="https://omni.zerosystems.org">
+    <img src="https://img.shields.io/badge/Website-omni.zerosystems.org-5865F2?style=for-the-badge&logo=cloudflarepages&logoColor=white" alt="Website" />
+  </a>
   <a href="https://github.com/itachi1621/omni-presence/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/itachi1621/omni-presence/ci.yml?style=for-the-badge&logo=githubactions&logoColor=white&label=CI" alt="CI Status" />
   </a>
